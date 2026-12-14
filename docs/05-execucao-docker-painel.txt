@@ -1,0 +1,47 @@
+CALANGO AGRO - REGISTRO DE CONSTRUCAO
+Etapa 05 - Execucao isolada do painel em Docker
+Data: 13/12/2026
+
+OBJETIVO
+Executar o painel deste projeto sem interromper outra aplicacao que ja usa
+a porta 8050 e sem alterar os servicos existentes do Prefect.
+
+IMPLEMENTACAO
+- Criado docker-compose.risco.yml com projeto independente
+  calango-agro-risco e servicos dashboard e api.
+- dashboard/Dockerfile usa uv e o lockfile para instalar as dependencias.
+- O painel escuta em 0.0.0.0 dentro do container, mas a porta publicada no
+  host e somente 127.0.0.1:8051. A API fica apenas na rede Docker interna.
+- A base local data/calango.sqlite3 e montada em /app/data para preservar
+  cadastros. O .env nao entra na imagem; o Compose fornece apenas as
+  variaveis Groq esperadas. Acesso ao daemon Docker permite inspecionar
+  variaveis dos containers e deve ser restrito.
+- O endereco de escuta do servidor e configuravel por DASH_HOST; fora do
+  Docker, o padrao continua 127.0.0.1.
+
+COMANDOS NA RAIZ DO PROJETO
+1. Se ainda nao existir a base: uv sync; uv run task dataset
+2. Construir e iniciar: docker compose -f docker-compose.risco.yml up -d --build --wait
+3. Conferir os servicos: docker compose -f docker-compose.risco.yml ps
+4. Abrir http://127.0.0.1:8051
+
+O primeiro build neste Windows apresentou erro de gRPC em
+x-docker-expose-session-sharedkey. Foi possivel construir no mesmo terminal
+com:
+  $env:DOCKER_BUILDKIT='0'
+  $env:COMPOSE_BAKE='false'
+  docker compose -f docker-compose.risco.yml up -d --build --wait
+
+VERIFICACOES
+- API e dashboard ficaram saudaveis; o outro painel permaneceu ativo em 8050.
+- Navegador Playwright carregou o painel correto em 8051.
+- Os filtros de UF e municipio foram carregados no navegador sem salvar
+  registros de teste na base do usuario.
+- Uma consulta real do container do painel a API interna retornou 30 dias
+  historicos e 7 previstos; vento atual estava disponivel.
+- O geobr obteve coordenadas validas de Brasilia/DF dentro do container,
+  sem cadastrar uma cidade na base do usuario.
+- Foi verificada somente a presenca de configuracao Groq, sem exibir seu
+  valor. Nao foi feita chamada real ao provedor do agente.
+- A suite completa teve 33 testes aprovados e cobertura de linhas de 62%.
+  Ruff e o build estrito do MkDocs passaram.

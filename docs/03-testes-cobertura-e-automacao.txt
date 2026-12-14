@@ -1,0 +1,55 @@
+CALANGO AGRO - REGISTRO DE CONSTRUCAO
+Etapa 03 - Testes, cobertura e automacao
+Data: 13/12/2026
+
+OBJETIVO
+Centralizar o ambiente de desenvolvimento com uv, executar testes com
+pytest, gerar cobertura HTML e abri-la usando Playwright. Configurar taskipy
+e Ruff, incluindo regras de docstrings na convencao Google.
+
+IMPLEMENTACAO
+- pyproject.toml define dependencias, tarefas e configuracoes; uv.lock fixa
+  as versoes resolvidas. O ambiente local requer Python 3.12.
+- O pytest coleta testes da base, dos scripts, do Prefect e do gerador PDF.
+- pytest-cov mede src, scripts, api e flows dos workers e o gerador PDF.
+  Testes, deploy.py e codigo da documentacao nao fazem parte da medicao.
+- scripts/coverage_report.py executa os testes, gera htmlcov/index.html e
+  abre o relatorio com Chromium pelo Playwright. Se os testes falharem, o
+  codigo de erro e retornado e um relatorio antigo nao e aberto.
+- Ruff valida sintaxe, erros comuns e docstrings Google em src e scripts.
+  O codigo legado de Prefect, PDF e documentacao nao esta no escopo do lint.
+- Na etapa 04, os modulos dashboard e agente tambem foram incluidos na
+  coleta de testes, cobertura e verificacao Ruff.
+- A captura do pytest foi desativada para evitar erro de logging na parada
+  do servidor temporario do Prefect. Uma excecao de teste da coleta aparece
+  nos logs de proposito e nao representa falha da suite.
+- FastAPI foi limitado no ambiente de desenvolvimento a uma versao compativel
+  com o Prefect 3.7.6; os arquivos de dependencias dos containers anteriores
+  nao foram modificados.
+
+COMANDOS NA RAIZ DO PROJETO
+1. Criar/atualizar o ambiente: uv sync
+2. Instalar o Chromium uma vez: uv run playwright install chromium
+3. Executar testes: uv run task test
+4. Gerar cobertura e abrir janela: uv run task coverage
+   Fechar a janela do navegador para encerrar o comando.
+5. Validar o relatorio sem janela: uv run task coverage-headless
+6. Executar lint: uv run task lint
+7. Conferir formatacao: uv run task format-check
+8. Recriar a base analitica: uv run task dataset
+
+Em ambiente compartilhado, o instalador do Playwright pode limpar versoes
+nao utilizadas de navegadores. No PowerShell, definir
+$env:PLAYWRIGHT_SKIP_BROWSER_GC='1' antes do passo 2 evita essa limpeza.
+
+RESULTADOS DESTA EXECUCAO
+- 18 testes passaram.
+- Cobertura total de linhas medida: 54%. Esse valor inclui codigo legado e
+  nao e uma garantia de qualidade ou de cobertura de todos os componentes.
+- Ruff e verificacao de formatacao passaram no escopo informado acima.
+- O relatorio foi carregado com Playwright em modo headless; a abertura e o
+  fechamento de uma janela visivel tambem foram verificados.
+- Foram observados dois avisos de descontinuacao de dependencias (telemetria
+  OpenTelemetry e TestClient/Starlette); nao impediram os testes.
+- htmlcov, .coverage, caches e .venv sao gerados localmente e ignorados pelo
+  Git. Para atualizar o relatorio, executar novamente a tarefa de cobertura.

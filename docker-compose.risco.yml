@@ -1,0 +1,50 @@
+name: calango-agro-risco
+
+services:
+  api:
+    image: calango-agro-risco-api:local
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+      target: api
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+  dashboard:
+    image: calango-agro-risco-dashboard:local
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+      target: dashboard
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      DASH_HOST: "0.0.0.0"
+      OPENMETEO_API_URL: "http://api:8000"
+      PREFECT_API_URL: ${PREFECT_API_URL:-http://host.docker.internal:4200/api}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_API: ${GROQ_API:-}
+      GROQ_MODEL: ${GROQ_MODEL:-}
+      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+      LANGSMITH_API: ${LANGSMITH_API:-}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-calango-agro}
+    ports:
+      - "127.0.0.1:8051:8050"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/app/data
+      - ./carteira.csv:/app/carteira.csv:ro
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8050/', timeout=5)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    restart: unless-stopped

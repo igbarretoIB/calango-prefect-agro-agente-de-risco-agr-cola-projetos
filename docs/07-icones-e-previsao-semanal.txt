@@ -1,0 +1,39 @@
+CALANGO AGRO - REGISTRO DE CONSTRUCAO
+Etapa 07 - Condicoes atuais e previsao com icones
+Data: 13/12/2026
+
+OBJETIVO
+Adaptar ao Dash a apresentacao de condicoes climaticas por icones, incluindo
+o dia atual e os proximos dias para o municipio selecionado.
+
+IMPLEMENTACAO
+1. A API interna passou a solicitar ao Open-Meteo codigo meteorologico WMO,
+   indicador de dia/noite e umidade relativa atuais, bem como codigos e
+   temperaturas minimas e maximas diarias. Os campos anteriores e as janelas
+   de 30 dias historicos e 7 previstos foram mantidos.
+2. No painel, os codigos WMO sao traduzidos em icones e descricoes para ceu
+   limpo, nuvens, neblina, garoa, chuva, neve e trovoadas. Ceu limpo atual
+   usa icone noturno quando o provedor informa que e noite. Os icones sao uma
+   adaptacao, pois a implementacao da funcao do exemplo nao foi fornecida.
+3. Uma grade responsiva mostra hoje e os proximos seis dias, com data,
+   condicao, chuva prevista e temperaturas minima e maxima previstas. O
+   cartao de hoje tambem mostra temperatura, umidade e vento atuais.
+4. Dados ausentes ou codigos nao reconhecidos sao exibidos como indisponiveis;
+   dados invalidos sao rejeitados pela API. Os dados sao consultados ao mudar
+   os filtros ou clicar em Atualizar clima, sem atualizacao periodica automatica.
+5. Os campos atuais representam dados modelados pelo Open-Meteo, nao leituras
+   de uma estacao local. As temperaturas extrema e a chuva diaria de hoje
+   pertencem a previsao para o dia, nao sao observacoes consolidadas.
+   O fuso de referencia e America/Sao_Paulo.
+
+VERIFICACOES
+- Pytest cobre codigos, dia/noite, campos ausentes, dados invalidos, minimas,
+  maximas, umidade e preservacao das janelas climaticas existentes.
+- A suite completa teve 50 testes aprovados e cobertura de linhas de 67%.
+  Ruff e verificacao de formatacao passaram; o HTML foi gerado pelo taskipy.
+- API e painel Docker foram reconstruidos e ficaram saudaveis na porta 8051.
+  O navegador exibiu sete cartoes com dados reais para Luiziânia/SP.
+
+ACESSO
+http://127.0.0.1:8051
+Para gerar e abrir o relatorio local: uv run task coverage

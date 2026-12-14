@@ -1,0 +1,84 @@
+site_name: Calango Agro | Clima e produtividade
+site_description: Documentação do painel agroclimático e do pipeline climático
+site_author: Calango Agro
+
+docs_dir: docs
+site_dir: site
+
+exclude_docs: |
+  app.py
+  serve_docs.py
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths:
+            - .
+            - prefect/prefect-workers
+            - docs
+          options:
+            docstring_style: google
+            filters:
+              - "!^__"
+            members: true
+            members_order: source
+            show_if_no_docstring: false
+            show_root_heading: true
+            show_root_toc_entry: true
+            show_signature: true
+            show_source: true
+
+theme:
+  name: material
+  language: pt-BR
+  logo: assets/logo_calango_agro.png
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+nav:
+  - Início:
+      - Apresentação: index.md
+      - Bibliotecas e ferramentas: bibliotecas.md
+      - Componentes e fluxo de dados: componentes.md
+      - Problema e decisões: solucao_problema.md
+      - Arquitetura: arquitetura.md
+      - Implementação passo a passo: implementacao.md
+  - "Prefect: conceitos e módulos": prefect.md
+  - Docker e Docker Compose: docker.md
+  - Guia do usuário: guia_do_usuario.md
+  - APIs meteorológicas e OpenAPI: api.md
+  - Código e docstrings: codigo.md
+  - Flows e dados: flows.md
+  - Testes e evidências: testes.md
+  - Evidências: evidencias.md
+  - Relatório: relatorio.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+extra_css:
+  - stylesheets/puc-minas.css
+extra_javascript:
+  - https://unpkg.com/mermaid@11/dist/mermaid.min.js
+  - javascripts/mermaid-init.js
+
+copyright: Calango Agro - Atividade 03

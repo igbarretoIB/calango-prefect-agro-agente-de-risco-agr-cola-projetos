@@ -1,0 +1,1 @@
+"""API HTTP do pipeline climático Calango Agro."""

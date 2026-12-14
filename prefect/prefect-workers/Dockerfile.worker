@@ -1,0 +1,19 @@
+# Server e workers devem usar a mesma versão do Prefect para compatibilidade.
+FROM prefecthq/prefect:3.7.6-python3.12
+
+# Diretório de trabalho usado pelo comando do worker e pelos flows.
+WORKDIR /opt/prefect
+
+# Instala as dependências da API, dos flows e dos testes.
+COPY prefect/prefect-workers/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Inclui o código que pode ser executado pelos serviços baseados nesta imagem.
+COPY prefect/prefect-workers/flows/ ./flows/
+COPY prefect/prefect-workers/api/ ./api/
+COPY prefect/prefect-workers/tests/ ./tests/
+COPY prefect/prefect-workers/deploy.py .
+COPY carteira.csv .
+
+# Comando padrão; o Compose o substitui para iniciar a API ou executar deploy.py.
+CMD ["prefect", "worker", "start", "--pool", "encontro-05"]

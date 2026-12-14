@@ -1,0 +1,60 @@
+name: parte2-workers
+
+services:
+  # API interna que consulta o Open-Meteo e fornece os dados aos flows.
+  openmeteo-api:
+    image: calango-agro-worker:local
+    build:
+      context: ../..
+      dockerfile: prefect/prefect-workers/Dockerfile.worker
+    command: ["uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    # A API fica acessível apenas no loopback do host.
+    ports:
+      - "127.0.0.1:8000:8000"
+    # Impede que os workers iniciem antes de /health responder.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Réplicas do worker consomem deployments do work pool Prefect.
+  prefect-worker:
+    image: calango-agro-worker:local
+    build:
+      context: ../..
+      dockerfile: prefect/prefect-workers/Dockerfile.worker
+    depends_on:
+      openmeteo-api:
+        condition: service_healthy
+    # O server usa a porta publicada no host; a API usa DNS interno do Compose.
+    environment:
+      PREFECT_API_URL: http://host.docker.internal:4200/api
+      OPENMETEO_API_URL: http://openmeteo-api:8000
+      CLIMATE_DATA_DIR: /opt/prefect/data
+    restart: unless-stopped
+    # Disponibiliza o gateway do host ao container no Windows e Docker Desktop.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Todas as réplicas leem e escrevem snapshots no mesmo volume nomeado.
+    volumes:
+      - climate_data:/opt/prefect/data
+
+  # Site de documentação MkDocs, separado do processo de execução dos flows.
+  docs:
+    build:
+      context: ../..
+      dockerfile: docs/Dockerfile
+    # O servidor só é publicado localmente no host.
+    ports:
+      - "127.0.0.1:8001:8000"
+    restart: unless-stopped
+
+# Persistência compartilhada entre workers para coleta e decisões auditáveis.
+volumes:
+  climate_data:

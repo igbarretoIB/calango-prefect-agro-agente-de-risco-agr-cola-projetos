@@ -1,0 +1,61 @@
+CALANGO AGRO - REGISTRO DE CONSTRUCAO
+Etapa 08 - Relatorio PDF e pipeline Prefect
+Data: 13/12/2026
+
+OBJETIVO
+Gerar, a partir do painel, um relatorio com analise do agente, informacoes
+climaticas, produtividade, mapa e os mesmos graficos apresentados na tela.
+
+IMPLEMENTACAO
+1. O botao Gerar relatorio PDF inicia o flow Prefect
+   gerar-relatorio-agroclimatico, que encadeia tres tarefas:
+   recuperar-dados-do-painel, redigir-analise-do-agente e gerar-pdf.
+2. O fluxo roda no processo do painel e registra a execucao no servidor
+   Prefect configurado. Nao usa deployment nem worker separado. Os dados e
+   graficos permanecem em memoria durante a execucao; o parametro do flow e
+   apenas um identificador temporario. Resultados de tarefas e do flow nao
+   sao persistidos pelo Prefect. O PDF e entregue pelo navegador para download.
+3. O recorte utilizado e o mesmo que foi carregado no painel. Ele e assinado
+   para detectar alteracoes e validado contra os filtros atuais. O PDF informa
+   quando os dados foram carregados e a data de geracao.
+4. O agente LangChain usa a Groq para produzir uma analise dos dados publicos
+   selecionados. O envio ocorre somente ao clicar no botao, apos o aviso na
+   tela. Coordenadas do mapa e dados de apolices nao sao enviados ao agente.
+5. O PDF inclui condicoes atuais, previsoes, comparacoes e rendimento estadual,
+   alem de mapa OpenStreetMap e graficos Plotly gerados pelas mesmas funcoes do
+   painel. Chromium e Playwright imprimem o documento em A4; a analise do
+   agente e convertida de Markdown, incluindo titulos, listas e tabelas.
+   HTML fornecido pelo agente nao e executado, imagens externas nao sao
+   carregadas e apenas links HTTP ou HTTPS sao preservados.
+6. Falhas na Groq, no Prefect ou no navegador impedem o download e geram aviso
+   no painel. Falha de carregamento do mapa tambem impede gerar PDF incompleto.
+
+CONFIGURACAO E EXECUCAO
+- Manter o servidor Prefect disponivel e configurar GROQ_API_KEY ou GROQ_API
+  no ambiente local. Nao registrar valores de chaves na documentacao.
+- No Compose do painel, PREFECT_API_URL usa por padrao
+  http://host.docker.internal:4200/api; pode ser sobrescrita no ambiente.
+- Fora do Docker, configurar PREFECT_API_URL=http://127.0.0.1:4200/api e
+  instalar o Chromium do Playwright com: uv run playwright install chromium
+- Iniciar o painel conforme a etapa 05 e abrir http://127.0.0.1:8051.
+  Selecionar municipio e cultura, aguardar os dados e clicar no botao.
+- Acompanhar os estados do flow na interface do Prefect em
+  http://127.0.0.1:4200. O servidor deve estar acessivel ao processo do painel.
+
+VERIFICACOES
+- A suite teve 55 testes aprovados e cobertura de linhas de 68%; o relatorio
+  HTML foi gerado e aberto no Chromium headless. Ruff e o lockfile passaram.
+- Com dados ficticios e agente simulado, um flow real no Prefect executou as
+  tres tarefas e gerou um PDF de quatro paginas com graficos e mapa.
+- No Docker, o callback do Dash foi testado ate o download de um PDF real,
+  com dados ficticios, agente simulado e tarefas registradas no Prefect.
+- Nao foi feita chamada real a Groq durante os testes; a chave, permissoes,
+  disponibilidade e resposta do modelo dependem da configuracao do usuario.
+
+LIMITACOES
+- O documento e uma analise automatizada de apoio, nao um laudo pericial
+  assinado. Exige revisao humana; nao define indenizacao nem diagnostico.
+- Produtividade e referencia estadual historica, nao previsao municipal.
+- O fluxo e sincrono: o download ocorre depois de terminarem as tres tarefas.
+- Mapa e previsao dependem de servicos externos; recarregue o clima para
+  atualizar o recorte antes de gerar novo relatorio.

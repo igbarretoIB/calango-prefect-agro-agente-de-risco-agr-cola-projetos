@@ -1,0 +1,32 @@
+CALANGO AGRO - REGISTRO DE CONSTRUCAO
+Etapa 16 - Rastreamento opcional do agente no LangSmith
+
+OBJETIVO
+Observar a execucao do agente, do modelo e das ferramentas, separando as
+chamadas da conversa e da analise do relatorio.
+
+IMPLEMENTACAO
+1. A variavel LANGSMITH_TRACING ativa o rastreamento somente quando definida
+   como true. Por padrao ele fica desativado, mesmo se outra configuracao
+   ambiente do LangChain solicitar rastreamento.
+2. Quando ativo, LANGSMITH_API_KEY deve estar definida no ambiente local.
+   LANGSMITH_PROJECT e opcional e usa calango-agro por padrao. O Compose
+   encaminha as variaveis ao painel, sem incorporar chaves na imagem.
+3. Os rastros usam nomes e tags que distinguem chat e relatorio. Um erro de
+   configuracao e informado no painel antes da chamada ao modelo.
+4. O painel avisa que perguntas, historico, dados, ferramentas, respostas e
+   erros podem ser enviados ao LangSmith. Nao inclua dados pessoais, apolices
+   ou credenciais. O rastreamento completo envolve servico externo.
+
+CONFIGURACAO
+- No .env local, defina LANGSMITH_API_KEY com sua chave sem compartilha-la.
+- Adicione LANGSMITH_TRACING=true e, se desejar, LANGSMITH_PROJECT.
+- Recrie o servico: docker compose -f docker-compose.risco.yml up -d --no-deps dashboard
+- Para desativar, use LANGSMITH_TRACING=false e recrie o painel.
+- Confirme o recebimento no projeto do LangSmith. A geracao da resposta nao
+  garante que um rastro assincrono tenha sido entregue.
+
+VERIFICACAO
+- Testes usam respostas Groq simuladas e interceptam os spans antes do envio,
+  verificando agente, modelo e ferramenta com rastreamento ativo e desativado.
+- Nenhuma chamada real foi feita a Groq ou ao LangSmith para essa validacao.

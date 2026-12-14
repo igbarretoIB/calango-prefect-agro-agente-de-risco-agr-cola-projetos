@@ -1,0 +1,18 @@
+# Repositório e arquivos locais de configuração/segredo.
+.git
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Artefatos Python e dados gerados não necessários para construir as imagens.
+**/__pycache__
+**/*.py[cod]
+site
+data
+carteira.csv
+.venv
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov

@@ -1,0 +1,1 @@
+"""Testes automatizados e cenários de evidência do pipeline."""

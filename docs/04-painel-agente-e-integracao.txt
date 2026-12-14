@@ -1,0 +1,80 @@
+CALANGO AGRO - REGISTRO DE CONSTRUCAO
+Etapa 04 - Cadastro, painel, clima e agente
+Data: 13/12/2026
+
+OBJETIVO
+Adicionar uma primeira versao local do painel Dash e do agente LangChain
+usando a API Groq, sem alterar a carteira ou as regras dos flows Prefect.
+
+PASSO A PASSO IMPLEMENTADO
+1. Criada a tabela cadastro_municipios no SQLite, separada das tabelas
+   analiticas reimportadas. O cadastro atualiza latitude e longitude por
+   codigo IBGE; uma reimportacao da base preserva esse cadastro.
+2. O cadastro usa o catalogo municipal da climatologia e obtem no geobr a
+   malha de 2020 da UF. Um ponto representativo da geometria e convertido
+   para latitude e longitude. Essa coordenada nao e a localizacao da lavoura.
+3. A API FastAPI existente passou a solicitar temperatura media e vento
+   maximo diarios, alem de vento atual. Campos adicionais ausentes ficam
+   identificados como indisponiveis. Datas duplicadas ou series incompativeis
+   sao rejeitadas. O contrato de chuva usado pelo Prefect foi preservado.
+4. O painel permite cadastrar municipios, filtrar UF, cidade e cultura,
+   consultar a API, exibir mapa, graficos, previsoes diarias e valores anuais
+   de rendimento por estado. A consulta do painel e direta a API: nao modifica
+   a carteira e nao usa os snapshots dos workers.
+5. Os indicadores comparam o ultimo dia completo do Open-Meteo com a media
+   climatologica mensal estadual de 1975-2024. A media estadual e a media
+   simples dos municipios com dados para o mes. Para chuva, a media mensal
+   e dividida pelo numero de dias do mes; isso nao e uma normal diaria medida.
+6. A referencia de produtividade e a media simples dos anos disponiveis
+   entre 2023 e 2025 com rendimento positivo. Unidades sao preservadas,
+   inclusive frutos/ha para abacaxi. Nao e previsao de safra municipal.
+7. Criado um agente LangChain com ChatGroq e ferramenta de consulta do
+   contexto selecionado. O envio acontece somente ao clicar no botao; o
+   painel informa que a pergunta e os dados publicos selecionados vao para a
+   Groq. Nao incluir dados pessoais, de apolices ou credenciais na pergunta.
+   O rastreamento LangSmith foi desativado nessa etapa; a configuracao
+   opcional adicionada depois esta documentada na etapa 16.
+
+COMO EXECUTAR
+Na raiz do projeto, em PowerShell:
+1. uv sync
+2. uv run task dataset
+3. Em um terminal: uv run task api
+4. Em outro terminal: uv run task dashboard
+5. Abrir http://127.0.0.1:8050. Luiziânia/SP e selecionada inicialmente;
+   os filtros permitem escolher outra cidade cadastrada e cultura.
+6. Para o agente, configurar GROQ_API_KEY ou GROQ_API no .env local.
+   GROQ_MODEL e opcional. O modelo padrao desta etapa foi substituido;
+   consulte a etapa 14 para o modelo atual.
+   O .env e carregado ao iniciar o painel, sem sobrescrever variaveis ja
+   existentes no ambiente. Nao colocar a chave neste arquivo de registro.
+7. Testes e cobertura: uv run task coverage-headless
+   Validacao de lint: uv run task lint
+
+Se a API do Compose ja estiver em execucao na porta 8000, nao executar uma
+segunda API nessa porta. Recriar a imagem do servico para incluir os campos
+novos. O servidor Dash escuta apenas em 127.0.0.1 e nao tem autenticacao.
+O geobr e os blocos de mapa OpenStreetMap precisam de acesso a internet.
+Ao iniciar, o painel importa os municipios de carteira.csv e garante o
+cadastro de Luiziânia/SP. Veja a etapa 06 para requisitos e detalhes.
+
+VERIFICACOES
+- 31 testes passaram e a cobertura de linhas medida foi 62%; o escopo inclui
+  componentes anteriores, portanto nao representa todos os caminhos.
+- Ruff, verificacao de formatacao, lockfile e build estrito do MkDocs passaram.
+- A leitura real do geobr foi verificada com Brasilia/DF. Uma consulta real
+  do painel a uma API local temporaria retornou do Open-Meteo as janelas de
+  30 e 7 dias com temperatura e vento.
+- Playwright verificou cadastro, filtros, graficos e resposta de agente
+  simulada usando base temporaria; nao foi enviada chave nem pergunta real
+  a Groq durante a validacao. A conectividade, permissao e disponibilidade
+  do modelo na conta Groq ainda devem ser verificadas pelo usuario.
+
+LIMITACOES
+- Desvios acima ou abaixo das medias nao sao alertas agronomicos calibrados,
+  previsoes de produtividade, recomendacoes ou decisoes de indenizacao.
+- Os dados do ultimo ano divulgado podem ser preliminares, conforme IBGE.
+- Um municipio ausente da malha de 2020 nao pode ser cadastrado pelo geobr.
+- O agente pode produzir respostas incorretas e exige revisao humana.
+- O endereco da API pode ser alterado via OPENMETEO_API_URL e a base via
+  CALANGO_DB; a API e o painel devem apontar para servicos acessiveis.

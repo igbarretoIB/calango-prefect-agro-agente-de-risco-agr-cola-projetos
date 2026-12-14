@@ -1,0 +1,60 @@
+CALANGO AGRO - REGISTRO DE CONSTRUCAO
+Etapa 01 - Diagnostico inicial e fontes de dados
+Data: 13/12/2026
+
+OBJETIVO
+Construir um painel Dash para acompanhamento climatico e de risco agricola,
+cadastro de municipios e um agente de perguntas e respostas com LangChain.
+Este registro descreve a analise inicial; a implementacao ainda nao foi feita.
+
+INFRAESTRUTURA EXISTENTE
+- O projeto anterior usa Prefect para orquestrar a coleta climatica e o
+  processamento das apolices.
+- A API interna em prefect/prefect-workers/api/app.py consulta o Open-Meteo.
+  Ela entrega temperatura atual e precipitacao diaria historica e prevista.
+- O flow tambem consulta a temperatura do OpenWeatherMap e persiste snapshots
+  das coletas e decisoes. A chave fica em um Secret Block do Prefect.
+- A carteira existente identifica municipios, coordenadas, culturas e limites
+  de chuva usados pelo processamento anterior.
+
+FONTES LOCAIS IDENTIFICADAS
+- carteira.csv: carteira de apolices e coordenadas dos municipios associados.
+- Produtividade_por estado/2023.xlsx, 2024.xlsx e 2025.xlsx: tabelas de
+  lavouras temporarias, incluindo rendimento medio e outras medidas.
+  A organizacao das abas de 2024 difere da de 2023 e 2025 e precisara de
+  tratamento especifico na importacao.
+- clima_municipios_brasileiros-main/clima_municipios_brasileiros-main/
+  clima_historico_municipal.csv: climatologia municipal mensal derivada do
+  TerraClimate, com identificacao IBGE e UF. O arquivo informa periodo
+  historico de referencia, nao observacoes separadas por ano.
+- climate_change_impact_on_agriculture_2024.csv: tabela internacional; sua
+  adequacao para modelagem brasileira ainda precisa ser avaliada.
+
+CUIDADOS METODOLOGICOS
+- A climatologia mensal historica nao equivale a uma serie diaria nem a
+  valores individuais dos anos de 2023, 2024 e 2025.
+- Precipitacao mensal em mm/mes nao deve ser comparada diretamente a chuva
+  diaria em mm/dia sem explicitar a conversao e suas limitacoes.
+- O rendimento por estado e cultura nao representa uma medicao municipal.
+  Uma media historica estadual pode servir de referencia, mas nao demonstra
+  por si so o efeito da chuva sobre a produtividade de uma cidade.
+- Alertas precisam de regras e limites identificados, assim como uma
+  indicacao de que nao substituem avaliacao tecnica ou decisao de seguro.
+- O formato e as unidades de cada cultura precisam ser verificados durante
+  a importacao; valores ausentes nao devem ser tratados como zero.
+
+DECISOES PENDENTES ANTES DA IMPLEMENTACAO
+- Metodo para estimativa de produtividade e disponibilidade de dados
+  climaticos anuais compativeis com as safras.
+- Regras agronomicas para alertas por cultura.
+- Modelo local ou outro ambiente autorizado para o agente LangChain.
+- Forma de persistencia e operacao do cadastro de municipios.
+
+PROXIMAS ETAPAS
+1. Definir as decisoes pendentes e registrar as premissas aprovadas.
+2. Construir e validar a importacao das fontes e o cadastro municipal.
+3. Integrar dados climaticos observados e previstos ao painel.
+4. Implementar comparacoes, alertas e estimativas com suas limitacoes.
+5. Integrar o agente e testar as respostas com dados disponiveis.
+6. Registrar testes, execucao e resultados em novos arquivos TXT para apoiar
+   a documentacao final.

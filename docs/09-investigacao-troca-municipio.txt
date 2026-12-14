@@ -1,0 +1,20 @@
+Investigação da atualização por município
+
+1. A seleção em "Selecionar análise" aciona a consulta climática
+   automaticamente; o botão "Atualizar clima" refaz essa consulta.
+2. No painel isolado da porta 8051, foram testadas as trocas de
+   Luiziânia/SP para Araxá/MG e de Araxá/MG para Janaúba/MG, também
+   usando o botão. O nome, os dados climáticos e o centro e marcador
+   reais do mapa mudaram. Os gráficos climáticos também foram atualizados.
+3. O rendimento apresentado é estadual: para a mesma cultura ele pode
+   permanecer igual entre municípios da mesma UF.
+4. Foi adicionado um teste de callback com dois municípios e respostas
+   climáticas distintas. Ele verifica coordenadas consultadas, contexto,
+   mapa, gráficos climáticos e gráfico de rendimento estadual.
+5. Validação: uv run pytest dashboard\test_app.py -q (13 testes);
+   uv run ruff check dashboard\test_app.py;
+   uv run ruff format --check dashboard\test_app.py.
+
+O problema relatado não foi reproduzido na instância testada. Nenhuma
+correção funcional foi aplicada; são necessárias informações da tela e
+da seleção usadas quando a falha ocorrer.
