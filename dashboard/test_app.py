@@ -20,6 +20,7 @@ from dashboard.app import (
     previsao_semana,
 )
 from src.dataset import create_schema
+from src.carteira import registrar_seguro
 from src.municipios import MUNICIPIO_PADRAO, cadastrar
 
 
@@ -70,7 +71,10 @@ def painel(tmp_path, monkeypatch):
         ],
     }
     monkeypatch.setattr(
-        "dashboard.app.coordenadas_geobr", lambda codigo, uf: (-19.0, -43.0)
+        "dashboard.app.executar_cadastro",
+        lambda codigo, uf, cultura, database: registrar_seguro(
+            codigo, uf, cultura, -19.0, -43.0, database
+        ),
     )
     monkeypatch.setattr(
         "dashboard.app.centroide_geobr", lambda codigo, uf: (-19.5, -43.5)
@@ -84,12 +88,20 @@ def painel(tmp_path, monkeypatch):
     return app.server.test_client()
 
 
-def test_cadastro_e_carregamento_do_painel(painel, monkeypatch):
+@pytest.fixture
+def painel_cadastrado(painel, tmp_path):
+    """Cria um seguro para testar conversas de uma selecao cadastrada."""
+    registrar_seguro(1, "MG", "Soja", -19.0, -43.0, tmp_path / "painel.sqlite")
+    return painel
+
+
+def test_cadastro_e_carregamento_do_painel(painel, monkeypatch, tmp_path):
     """Cadastra uma cidade e gera os dados do painel sem chamadas externas.
 
     Args:
         painel: Cliente HTTP com base temporaria.
         monkeypatch: Fixture para substituir a chamada ao fluxo.
+        tmp_path: Diretorio temporario com a base de testes.
     """
     layout = painel.get("/_dash-layout")
     assert layout.status_code == 200
@@ -110,6 +122,7 @@ def test_cadastro_e_carregamento_do_painel(painel, monkeypatch):
             "state": [
                 {"id": "cadastro-uf", "property": "value", "value": "MG"},
                 {"id": "cadastro-cidade", "property": "value", "value": 1},
+                {"id": "cadastro-cultura", "property": "value", "value": "Soja"},
                 {"id": "cadastro-versao", "property": "data", "value": 0},
             ],
             "changedPropIds": ["cadastrar.n_clicks"],
@@ -130,6 +143,7 @@ def test_cadastro_e_carregamento_do_painel(painel, monkeypatch):
                 {"id": "filtro-cidade", "property": "value", "value": 1},
                 {"id": "filtro-cultura", "property": "value", "value": "Soja"},
                 {"id": "atualizar", "property": "n_clicks", "value": 0},
+                {"id": "cadastro-versao", "property": "data", "value": 1},
             ],
             "state": [],
             "changedPropIds": ["filtro-cidade.value"],
@@ -149,6 +163,17 @@ def test_cadastro_e_carregamento_do_painel(painel, monkeypatch):
     ):
         assert graph in conteudo
     assert "2024-02-02" in conteudo
+    assert "Alertas de risco simulados" in conteudo
+    secoes = result.json["response"]["dados"]["children"]["props"]["children"]
+    indice_desvio = next(
+        indice
+        for indice, secao in enumerate(secoes)
+        if "Indicadores de desvio" in json.dumps(secao, ensure_ascii=False)
+    )
+    assert "Alertas de risco simulados" in json.dumps(
+        secoes[indice_desvio + 1], ensure_ascii=False
+    )
+    assert "Chuva diária prevista" in conteudo
     assert "3000" in conteudo
     assert "Hoje · sexta-feira" in conteudo
     assert "quinta-feira" in conteudo
@@ -210,6 +235,8 @@ def test_cadastro_e_carregamento_do_painel(painel, monkeypatch):
         "filename"
     ].endswith(".pdf")
     assert capturado["snapshot"]["contexto"]["municipio"] == "Cidade A"
+    assert capturado["snapshot"]["apolice"]["cultura"] == "Soja"
+    assert "apolice" not in capturado["snapshot"]["contexto"]
     assert "cotacoes" not in capturado["snapshot"]["contexto"]
     assert len(capturado["figuras"]) == 4
     assert "latitude" not in capturado["snapshot"]["contexto"]
@@ -228,6 +255,11 @@ def test_cadastro_e_carregamento_do_painel(painel, monkeypatch):
     erro = baixar(token).json["response"]
     assert "download-relatorio" not in erro
     assert "Não foi possível gerar" in erro["relatorio-status"]["children"]
+    with closing(sqlite3.connect(tmp_path / "painel.sqlite")) as connection, connection:
+        connection.execute("DELETE FROM seguros_simulados")
+    ausente = baixar(token).json["response"]
+    assert "download-relatorio" not in ausente
+    assert "Não há informação" in ausente["relatorio-status"]["children"]
 
 
 @pytest.mark.parametrize(
@@ -387,6 +419,7 @@ def test_atualizar_clima_usa_cidade_selecionada(tmp_path, monkeypatch):
                     {"id": "filtro-cidade", "property": "value", "value": codigo},
                     {"id": "filtro-cultura", "property": "value", "value": "Soja"},
                     {"id": "atualizar", "property": "n_clicks", "value": cliques},
+                    {"id": "cadastro-versao", "property": "data", "value": 0},
                 ],
                 "state": [],
                 "changedPropIds": ["atualizar.n_clicks"],
@@ -472,6 +505,7 @@ def test_satelites_e_mapa_respondem_a_selecao(painel, monkeypatch):
             "state": [
                 {"id": "cadastro-uf", "property": "value", "value": "MG"},
                 {"id": "cadastro-cidade", "property": "value", "value": 1},
+                {"id": "cadastro-cultura", "property": "value", "value": "Soja"},
                 {"id": "cadastro-versao", "property": "data", "value": 0},
             ],
             "changedPropIds": ["cadastrar.n_clicks"],
@@ -586,6 +620,7 @@ def test_falha_climatica_preserva_mapa_e_produtividade(painel, monkeypatch):
             "state": [
                 {"id": "cadastro-uf", "property": "value", "value": "MG"},
                 {"id": "cadastro-cidade", "property": "value", "value": 1},
+                {"id": "cadastro-cultura", "property": "value", "value": "Soja"},
                 {"id": "cadastro-versao", "property": "data", "value": 0},
             ],
             "changedPropIds": ["cadastrar.n_clicks"],
@@ -609,6 +644,7 @@ def test_falha_climatica_preserva_mapa_e_produtividade(painel, monkeypatch):
                 {"id": "filtro-cidade", "property": "value", "value": 1},
                 {"id": "filtro-cultura", "property": "value", "value": "Soja"},
                 {"id": "atualizar", "property": "n_clicks", "value": 0},
+                {"id": "cadastro-versao", "property": "data", "value": 1},
             ],
             "state": [],
             "changedPropIds": ["filtro-cidade.value"],
@@ -624,6 +660,88 @@ def test_falha_climatica_preserva_mapa_e_produtividade(painel, monkeypatch):
     assert response["contexto-relatorio"]["data"] is None
 
 
+def test_controles_exigem_combinacao_cadastrada(painel, tmp_path, monkeypatch):
+    """Bloqueia controles e chamadas diretas para combinacoes nao cadastradas."""
+    outputs = [
+        {"id": "gerar-relatorio", "property": "disabled"},
+        {"id": "pergunta", "property": "disabled"},
+        {"id": "perguntar", "property": "disabled"},
+        {"id": "limpar-chat", "property": "disabled"},
+        {"id": "chat-modo", "property": "options"},
+        {"id": "relatorio-disponibilidade", "property": "children"},
+        {"id": "chat-disponibilidade", "property": "children"},
+    ]
+
+    def disponibilidade(
+        uf="MG",
+        codigo=1,
+        cultura="Soja",
+        contexto=None,
+        token=None,
+        pdf=False,
+        chat=False,
+    ):
+        response = painel.post(
+            "/_dash-update-component",
+            json={
+                "output": ".."
+                + "...".join(f"{o['id']}.{o['property']}" for o in outputs)
+                + "..",
+                "outputs": outputs,
+                "inputs": [
+                    {"id": "filtro-uf", "property": "value", "value": uf},
+                    {"id": "filtro-cidade", "property": "value", "value": codigo},
+                    {"id": "filtro-cultura", "property": "value", "value": cultura},
+                    {"id": "cadastro-versao", "property": "data", "value": 1},
+                    {"id": "contexto", "property": "data", "value": contexto},
+                    {"id": "contexto-relatorio", "property": "data", "value": token},
+                    {"id": "relatorio-em-andamento", "property": "data", "value": pdf},
+                    {"id": "chat-em-andamento", "property": "data", "value": chat},
+                ],
+                "state": [],
+                "changedPropIds": ["filtro-cultura.value"],
+            },
+        )
+        assert response.status_code == 200
+        return response.json["response"]
+
+    contexto = {"codigo_ibge": 1, "cultura": "Soja", "uf": "MG"}
+    bloqueado = disponibilidade(contexto=contexto, token="token")
+    assert bloqueado["gerar-relatorio"]["disabled"]
+    assert bloqueado["pergunta"]["disabled"]
+    assert bloqueado["perguntar"]["disabled"]
+    assert all(opcao["disabled"] for opcao in bloqueado["chat-modo"]["options"])
+    monkeypatch.setenv("GROQ_API_KEY", "chave-de-teste")
+    monkeypatch.setattr(
+        "dashboard.app.responder", lambda *args: pytest.fail("Nao deve chamar Groq.")
+    )
+    resposta = enviar_chat(painel, "Clima?", contexto, 1, "Soja")
+    assert "Não há informação" in resposta.json["response"]["resposta"]["children"]
+
+    registrar_seguro(1, "MG", "Soja", -19.0, -43.0, tmp_path / "painel.sqlite")
+    liberado = disponibilidade(contexto=contexto, token="token")
+    assert not liberado["gerar-relatorio"]["disabled"]
+    assert not liberado["pergunta"]["disabled"]
+    assert not liberado["perguntar"]["disabled"]
+    assert all(not opcao["disabled"] for opcao in liberado["chat-modo"]["options"])
+    assert disponibilidade(uf="SP", contexto=contexto, token="token")["pergunta"][
+        "disabled"
+    ]
+    assert disponibilidade(cultura="Milho", contexto=contexto, token="token")[
+        "pergunta"
+    ]["disabled"]
+    assert disponibilidade(codigo=None, contexto=contexto, token="token")["pergunta"][
+        "disabled"
+    ]
+    assert disponibilidade(contexto=None, token=None)["gerar-relatorio"]["disabled"]
+    assert disponibilidade(contexto=contexto, token="token", pdf=True)[
+        "gerar-relatorio"
+    ]["disabled"]
+    assert disponibilidade(contexto=contexto, token="token", chat=True)["perguntar"][
+        "disabled"
+    ]
+
+
 def enviar_chat(
     painel,
     pergunta,
@@ -632,6 +750,7 @@ def enviar_chat(
     cultura,
     historico=None,
     gatilho="perguntar.n_clicks",
+    modo="clima",
 ):
     """Envia um evento de conversa ao callback HTTP do painel."""
     return painel.post(
@@ -649,15 +768,61 @@ def enviar_chat(
                 {"id": "limpar-chat", "property": "n_clicks", "value": 1},
                 {"id": "filtro-cidade", "property": "value", "value": codigo},
                 {"id": "filtro-cultura", "property": "value", "value": cultura},
+                {"id": "chat-modo", "property": "value", "value": modo},
             ],
             "state": [
                 {"id": "pergunta", "property": "value", "value": pergunta},
                 {"id": "contexto", "property": "data", "value": contexto},
                 {"id": "historico-chat", "property": "data", "value": historico},
+                {"id": "filtro-uf", "property": "value", "value": "MG"},
             ],
             "changedPropIds": [gatilho],
         },
     )
+
+
+def test_chat_seguro_envia_conversa_ao_trace_simulado(painel_cadastrado, monkeypatch):
+    """Encaminha pergunta, historico e resposta ficticios ao trace do seguro."""
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+    monkeypatch.setenv("LANGSMITH_API_KEY", "chave-ficticia")
+    monkeypatch.setenv("LANGSMITH_AGENT_ID", "calango-agro")
+    monkeypatch.setenv("LANGSMITH_AGENT_ENVIRONMENT", "local")
+    monkeypatch.delenv("LANGSMITH_PROJECT", raising=False)
+    monkeypatch.delenv("LANGCHAIN_PROJECT", raising=False)
+    monkeypatch.delenv("LANGCHAIN_SESSION", raising=False)
+    eventos = []
+
+    class ClienteFalso:
+        def __init__(self, **kwargs):
+            pass
+
+        def create_run(self, **kwargs):
+            eventos.append(("inicio", kwargs))
+
+        def update_run(self, **kwargs):
+            eventos.append(("fim", kwargs))
+
+    monkeypatch.setattr("agente.rastreamento.Client", ClienteFalso)
+    primeira = enviar_chat(
+        painel_cadastrado, "Pergunta ficticia", None, 1, "Soja", modo="seguro"
+    )
+    historico = primeira.json["response"]["historico-chat"]["data"]
+    segunda = enviar_chat(
+        painel_cadastrado,
+        "Segunda pergunta ficticia",
+        None,
+        1,
+        "Soja",
+        historico=historico,
+        modo="seguro",
+    )
+    resposta = segunda.json["response"]["historico-chat"]["data"]["mensagens"][-1]
+    assert eventos[2][1]["name"] == "calango-agro-seguro"
+    assert eventos[2][1]["inputs"] == {
+        "pergunta": "Segunda pergunta ficticia",
+        "historico": historico["mensagens"],
+    }
+    assert eventos[3][1]["outputs"] == {"resposta": resposta["content"]}
 
 
 def test_agente_nao_usa_contexto_de_outra_selecao(painel):
@@ -677,8 +842,65 @@ def test_agente_nao_usa_contexto_de_outra_selecao(painel):
     assert "Aguarde" in result.json["response"]["resposta"]["children"]
 
 
-def test_conversa_preserva_historico_e_reinicia_por_selecao(painel, monkeypatch):
+def test_seguro_local_sem_informacao_ou_envio_externo(painel, monkeypatch):
+    """Calcula seguro localmente e nao envia seu historico ao provedor."""
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API", raising=False)
+    ausencia = enviar_chat(painel, "Qual meu seguro?", None, 1, "Soja", modo="seguro")
+    assert "Não há informação" in ausencia.json["response"]["resposta"]["children"]
+    assert "historico-chat" not in ausencia.json["response"]
+    cadastro = painel.post(
+        "/_dash-update-component",
+        json={
+            "output": "..cadastro-status.children...cadastro-versao.data..",
+            "outputs": [
+                {"id": "cadastro-status", "property": "children"},
+                {"id": "cadastro-versao", "property": "data"},
+            ],
+            "inputs": [{"id": "cadastrar", "property": "n_clicks", "value": 1}],
+            "state": [
+                {"id": "cadastro-uf", "property": "value", "value": "MG"},
+                {"id": "cadastro-cidade", "property": "value", "value": 1},
+                {"id": "cadastro-cultura", "property": "value", "value": "Soja"},
+                {"id": "cadastro-versao", "property": "data", "value": 0},
+            ],
+            "changedPropIds": ["cadastrar.n_clicks"],
+        },
+    )
+    assert cadastro.status_code == 200
+    result = enviar_chat(
+        painel, "Qual minha indenização?", None, 1, "Soja", modo="seguro"
+    )
+    historico = result.json["response"]["historico-chat"]["data"]
+    resposta = historico["mensagens"][-1]["content"]
+    assert all(
+        termo in resposta for termo in ("Normal (0%)", "Alerta (10%)", "Crítico (20%)")
+    )
+    ausente = enviar_chat(
+        painel, "E para outra cultura?", None, 1, "Cana", modo="seguro"
+    )
+    assert "Não há informação" in ausente.json["response"]["resposta"]["children"]
+    monkeypatch.setenv("GROQ_API_KEY", "chave-de-teste")
+    monkeypatch.setattr(
+        "dashboard.app.responder",
+        lambda *args: pytest.fail("Não enviar histórico local."),
+    )
+    troca = enviar_chat(
+        painel,
+        "Como está o clima?",
+        {"codigo_ibge": 1, "cultura": "Soja"},
+        1,
+        "Soja",
+        historico,
+    )
+    assert "encerrada" in troca.json["response"]["resposta"]["children"]
+
+
+def test_conversa_preserva_historico_e_reinicia_por_selecao(
+    painel_cadastrado, monkeypatch
+):
     """Reenvia a conversa da mesma selecao e a limpa ao trocar de cidade."""
+    painel = painel_cadastrado
     monkeypatch.setenv("GROQ_API_KEY", "chave-de-teste")
     chamadas = []
 
@@ -714,14 +936,15 @@ def test_conversa_preserva_historico_e_reinicia_por_selecao(painel, monkeypatch)
         "Soja",
         atualizado,
     )
-    assert "encerrada" in anterior.json["response"]["resposta"]["children"]
+    assert "Não há informação" in anterior.json["response"]["resposta"]["children"]
     assert len(chamadas) == 2
 
 
 def test_limpar_conversa_apaga_historico_e_reinicia_proxima_pergunta(
-    painel, monkeypatch
+    painel_cadastrado, monkeypatch
 ):
     """Limpa a sessao sem chamar o agente e nao reenvia mensagens antigas."""
+    painel = painel_cadastrado
     monkeypatch.setenv("GROQ_API_KEY", "chave-de-teste")
     chamadas = []
 
@@ -754,8 +977,9 @@ def test_limpar_conversa_apaga_historico_e_reinicia_proxima_pergunta(
     assert chamadas == [[], []]
 
 
-def test_falha_no_chat_preserva_mensagem_e_historico(painel, monkeypatch):
+def test_falha_no_chat_preserva_mensagem_e_historico(painel_cadastrado, monkeypatch):
     """Falha no agente nao apaga a pergunta nem adiciona resposta ficticia."""
+    painel = painel_cadastrado
     monkeypatch.setenv("GROQ_API_KEY", "chave-de-teste")
     contexto = {"codigo_ibge": 1, "cultura": "Soja"}
     historico = {
@@ -780,8 +1004,9 @@ def test_falha_no_chat_preserva_mensagem_e_historico(painel, monkeypatch):
     assert "pergunta" not in response
 
 
-def test_modelo_groq_indisponivel_orienta_configuracao(painel, monkeypatch):
+def test_modelo_groq_indisponivel_orienta_configuracao(painel_cadastrado, monkeypatch):
     """Distingue modelo indisponivel sem apagar a pergunta."""
+    painel = painel_cadastrado
     monkeypatch.setenv("GROQ_API_KEY", "chave-de-teste")
 
     def falhar(*args):
@@ -803,8 +1028,9 @@ def test_modelo_groq_indisponivel_orienta_configuracao(painel, monkeypatch):
     assert "pergunta" not in resposta
 
 
-def test_chat_exibe_erro_de_configuracao_langsmith(painel, monkeypatch):
+def test_chat_exibe_erro_de_configuracao_langsmith(painel_cadastrado, monkeypatch):
     """Orienta configurar a chave sem apagar a pergunta."""
+    painel = painel_cadastrado
     monkeypatch.setenv("GROQ_API_KEY", "chave-de-teste")
     monkeypatch.setenv("LANGSMITH_TRACING", "true")
     monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)

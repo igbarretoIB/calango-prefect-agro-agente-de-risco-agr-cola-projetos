@@ -1,0 +1,10 @@
+Etapa 28 - Referencia dos scripts Python
+
+1. Foi inventariado o codigo ativo de base, cadastro, carteira, risco,
+   painel, agente, API, flows Prefect, persistencia e ferramentas.
+2. A pagina Scripts Python descreve proposito, entradas, saidas, efeitos,
+   dependencia de servicos externos e distincao entre resultados simulados
+   e reais. Callbacks internos e testes tambem sao contextualizados.
+3. A referencia automatica de docstrings passou a incluir os modulos de
+   carteira, risco, cadastro e seguro e funcoes antes omitidas.
+4. A navegacao MkDocs e a pagina de componentes apontam para a referencia.

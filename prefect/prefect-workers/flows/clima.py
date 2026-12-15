@@ -16,7 +16,7 @@ from prefect.logging import get_run_logger
 from flows.logic import (
     decide_policies,
     failure_rate_exceeded,
-    load_policies,
+    load_policies_database as load_policies,
     temperature_is_suspicious,
     unique_municipalities,
 )
@@ -135,9 +135,9 @@ def capturar_municipio(
     """
     logger = get_run_logger()
     name = municipality["municipio"]
-    meteo_api = os.environ.get(
-        "OPENMETEO_API_URL", "http://openmeteo-api:8000"
-    ).rstrip("/")
+    meteo_api = os.environ.get("OPENMETEO_API_URL", "http://openmeteo-api:8000").rstrip(
+        "/"
+    )
     try:
         meteo_response = requests.get(
             f"{meteo_api}/v1/weather",
@@ -166,12 +166,13 @@ def capturar_municipio(
         municipality["longitude"],
         api_key,
     )
-    suspicious = temperature_is_suspicious(
-        temperature_meteo, temperature_openweather
-    )
+    suspicious = temperature_is_suspicious(temperature_meteo, temperature_openweather)
     result = {
         "municipio": name,
         "temperature_openmeteo_c": temperature_meteo,
+        "temperature_observed_date": datetime.now(ZoneInfo(TIME_ZONE))
+        .date()
+        .isoformat(),
         "temperature_openweathermap_c": temperature_openweather,
         "temperature_difference_c": round(
             abs(temperature_meteo - temperature_openweather), 2
@@ -224,8 +225,14 @@ def coletar_dados_climaticos(referencia: str | None = None) -> dict[str, Any]:
     """
     logger = get_run_logger()
     reference = _reference_date(referencia)
-    project_root = Path(__file__).resolve().parents[1]
-    policies = load_policies(project_root / "carteira.csv")
+    project_root = Path(__file__).resolve().parents[3]
+    policies = load_policies(
+        Path(
+            os.environ.get(
+                "CARTEIRA_DB", str(project_root / "data" / "calango.sqlite3")
+            )
+        )
+    )
     municipalities = unique_municipalities(policies)
 
     futures = [
@@ -239,9 +246,7 @@ def coletar_dados_climaticos(referencia: str | None = None) -> dict[str, Any]:
             results.append(future.result())
         except Exception as exc:
             message = str(exc) or "Falha sem detalhes."
-            failures.append(
-                {"municipio": municipality["municipio"], "erro": message}
-            )
+            failures.append({"municipio": municipality["municipio"], "erro": message})
             logger.error(
                 "Falha na coleta de %s: %s", municipality["municipio"], message
             )
@@ -306,18 +311,17 @@ def calcular_decisoes(collection: dict[str, Any]) -> dict[str, Any]:
     )
     for item in decisions["indemnities"]:
         logger.info(
-            "INDENIZAÇÃO %s | %s | R$ %.2f | chuva %.2f mm",
+            "INDENIZAÇÃO SIMULADA %s | %s | R$ %.2f | chuva prevista %.2f mm",
             item["apolice"],
             item["municipio"],
             item["valor_indenizacao"],
-            item["chuva_30d_mm"],
+            item["chuva_prevista_7d_mm"],
         )
     for item in decisions["alerts"]:
         logger.warning(
-            "ALERTA %s | %s | chuva %.2f mm | previsão %.2f mm",
+            "ALERTA SIMULADO %s | %s | chuva prevista %.2f mm",
             item["apolice"],
             item["municipio"],
-            item["chuva_30d_mm"],
             item["chuva_prevista_7d_mm"],
         )
     for item in decisions["manual_checks"]:

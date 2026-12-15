@@ -28,7 +28,9 @@ Não exponha o painel à internet: ele não possui autenticação.
 
 Para usar o agente, configure `GROQ_API_KEY` ou `GROQ_API` no `.env` local;
 `GROQ_MODEL` é opcional. Nunca publique a chave. Ao gerar um relatório, o
-Prefect também deve estar acessível; veja os detalhes no guia.
+Prefect também deve estar acessível. Para criar e configurar suas próprias
+chaves Groq, LangSmith e OpenWeatherMap, consulte
+[Chaves de API](docs/docs/chaves_api.md).
 
 ## Documentação e testes
 
@@ -36,7 +38,9 @@ Prefect também deve estar acessível; veja os detalhes no guia.
 - [Guia do usuário](docs/docs/guia_do_usuario.md)
 - [Bibliotecas e ferramentas](docs/docs/bibliotecas.md)
 - [Componentes e fluxo de dados](docs/docs/componentes.md)
+- [Bases climáticas e IBGE](docs/docs/bases_de_dados.md)
 - [Referência do código](docs/docs/codigo.md)
+- [Testes operacionais: Docker, concorrência, escala e falhas](docs/docs/operacao_testes.md)
 - Registros de construção: arquivos numerados em `docs/`.
 
 Para servir o site pelo Compose:
@@ -49,6 +53,10 @@ Abra [a documentação local](http://127.0.0.1:8001). Para os testes e o
 relatório de cobertura, use `uv run task coverage-headless`; para o linter,
 `uv run task lint`. Veja os pré-requisitos do navegador e outros comandos no
 [guia](docs/docs/guia_do_usuario.md).
+
+O serviço `docs` copia as páginas na imagem: após editar a documentação,
+reconstrua-o com o comando acima em um ambiente autorizado. Uma instância já
+em execução não recebe automaticamente as alterações dos arquivos locais.
 
 ## Limitações
 

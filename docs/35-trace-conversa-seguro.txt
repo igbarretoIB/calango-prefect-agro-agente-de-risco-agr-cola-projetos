@@ -1,0 +1,10 @@
+35 - Conversa de seguro no LangSmith
+
+1. O trace calango-agro-seguro inclui pergunta, historico e resposta da conversa.
+2. A resposta contem valores de seguro simulados; use apenas dados ficticios
+   e nao inclua informacoes pessoais nem credenciais.
+3. O trace do PDF continua apenas operacional. Detalhes de excecoes nao sao
+   enviados nos traces locais.
+4. Os testes usam clientes e valores ficticios, sem requisicoes externas;
+   eles nao comprovam a persistencia remota dos traces.
+5. Esta etapa substitui a limitacao do trace de seguro descrita na etapa 34.

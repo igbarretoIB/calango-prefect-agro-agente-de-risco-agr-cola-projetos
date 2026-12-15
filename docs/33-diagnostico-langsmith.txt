@@ -1,0 +1,12 @@
+33 - Diagnostico local do LangSmith
+
+1. Os scripts de agente e conexao receberam modo --diagnostico sem rede,
+   exibindo configuracao, presenca da chave e endereco normalizado.
+2. Destinos de agente e variaveis de projeto preenchidas simultaneamente
+   sao identificados sem revelar o valor das variaveis de projeto.
+3. Os scripts de integracao deixaram de executar automaticamente ao importar,
+   evitando acesso externo durante a coleta do pytest.
+4. O Compose deixou de passar LANGSMITH_PROJECT por padrao junto ao agente.
+   O arquivo .env do usuario nao foi alterado.
+5. Os testes locais usam valores ficticios e nao comprovam autenticacao ou
+   persistencia remota de traces.

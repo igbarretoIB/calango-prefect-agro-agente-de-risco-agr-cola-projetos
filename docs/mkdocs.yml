@@ -8,9 +8,15 @@ site_dir: site
 exclude_docs: |
   app.py
   serve_docs.py
+  bibliotecas/pandas.md
+  bibliotecas/sqlalchemy.md
+  assets/evidencias/**
+  assets/evidencias.pdf
+  javascripts/architecture-viewer.js
 
 plugins:
   - search
+  - glightbox
   - mkdocstrings:
       handlers:
         python:
@@ -48,18 +54,76 @@ nav:
       - Apresentação: index.md
       - Bibliotecas e ferramentas: bibliotecas.md
       - Componentes e fluxo de dados: componentes.md
+      - Bases climáticas e IBGE: bases_de_dados.md
       - Problema e decisões: solucao_problema.md
       - Arquitetura: arquitetura.md
       - Implementação passo a passo: implementacao.md
-  - "Prefect: conceitos e módulos": prefect.md
-  - Docker e Docker Compose: docker.md
-  - Guia do usuário: guia_do_usuario.md
+  - Prefect:
+      - Conceitos e módulos: prefect.md
+      - Flows e dados: flows.md
+      - Guia ilustrado: guia_prefect.md
+  - Bibliotecas:
+      - Índice: bibliotecas.md
+      - Interface e gráficos:
+          - Dash: bibliotecas/dash.md
+          - dash-iconify: bibliotecas/dash-iconify.md
+          - Plotly: bibliotecas/plotly.md
+          - Folium: bibliotecas/folium.md
+          - Branca: bibliotecas/branca.md
+      - Dados e geografia:
+          - geobr: bibliotecas/geobr.md
+          - GeoPandas: bibliotecas/geopandas.md
+          - pyproj: bibliotecas/pyproj.md
+          - Shapely: bibliotecas/shapely.md
+          - openpyxl: bibliotecas/openpyxl.md
+          - SQLite: bibliotecas/sqlite3.md
+      - Comunicação e configuração:
+          - Requests: bibliotecas/requests.md
+          - HTTPX: bibliotecas/httpx.md
+          - ItsDangerous: bibliotecas/itsdangerous.md
+          - python-dotenv: bibliotecas/python-dotenv.md
+          - Pydantic: bibliotecas/pydantic.md
+      - Agente e orquestração:
+          - LangChain: bibliotecas/langchain.md
+          - LangChain Core: bibliotecas/langchain-core.md
+          - langchain-groq: bibliotecas/langchain-groq.md
+          - Groq SDK: bibliotecas/groq.md
+          - LangSmith: bibliotecas/langsmith.md
+          - Prefect: bibliotecas/prefect.md
+          - FastAPI: bibliotecas/fastapi.md
+          - Uvicorn: bibliotecas/uvicorn.md
+      - Relatórios e testes:
+          - Playwright: bibliotecas/playwright.md
+          - Python-Markdown: bibliotecas/markdown.md
+          - pypdf: bibliotecas/pypdf.md
+          - pytest: bibliotecas/pytest.md
+          - pytest-cov: bibliotecas/pytest-cov.md
+          - Ruff: bibliotecas/ruff.md
+          - taskipy: bibliotecas/taskipy.md
+          - uv: bibliotecas/uv.md
+      - Documentação:
+          - MkDocs: bibliotecas/mkdocs.md
+          - MkDocs Material: bibliotecas/mkdocs-material.md
+          - MkDocs GLightbox: bibliotecas/mkdocs-glightbox.md
+          - mkdocstrings: bibliotecas/mkdocstrings.md
+          - PyMdown Extensions: bibliotecas/pymdown-extensions.md
+  - Docker e Docker Compose:
+      - Conceitos e comandos: docker.md
+      - Dockerfiles comentados: dockerfiles_comentados.md
+      - Compose comentado: compose_comentado.md
+  - Guia do usuário:
+      - Guia ilustrado: guia_do_usuario.md
+      - Seguro simulado: seguros_simulados.md
+      - Chaves de API: chaves_api.md
   - APIs meteorológicas e OpenAPI: api.md
-  - Código e docstrings: codigo.md
-  - Flows e dados: flows.md
-  - Testes e evidências: testes.md
-  - Evidências: evidencias.md
-  - Relatório: relatorio.md
+  - Código Python:
+      - Scripts Python: scripts_python.md
+      - Código e docstrings: codigo.md
+  - Testes e evidências:
+      - Testes automatizados: testes.md
+      - Evidências: evidencias.md
+      - Roteiro operacional: operacao_testes.md
+      - Docker verificações observadas: verificacao_docker.md
 
 markdown_extensions:
   - admonition

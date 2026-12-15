@@ -3,6 +3,7 @@
 import logging
 import os
 import secrets
+import sqlite3
 from datetime import date, datetime
 from html import escape
 from pathlib import Path
@@ -23,8 +24,11 @@ from prefect.exceptions import PrefectException
 from shapely.geometry import MultiPolygon, Polygon
 
 from agente.chat import ConfiguracaoLangSmithError, responder
+from agente.seguro import responder_seguro
+from dashboard.fluxo_cadastro import executar_cadastro
 from dashboard.fluxo_relatorio import executar_fluxo
 from dashboard.servicos import consultar_clima, desvio, montar_contexto
+from src.carteira import preparar_carteira, preparar_esquema, seguros
 from src.dataset import ROOT, STATES
 from src.indicadores import culturas, produtividade
 from src.municipios import (
@@ -32,16 +36,15 @@ from src.municipios import (
     MUNICIPIO_PADRAO,
     UF_PADRAO,
     Municipio,
-    cadastrar,
     cadastrados,
     catalogo,
     centroide_geobr,
-    coordenadas_geobr,
     garantir_municipio_padrao,
     importar_municipios_carteira,
     limite_geobr,
     preparar_cadastro,
 )
+from src.risco import avaliar_risco, classificar_precipitacao, classificar_temperatura
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +79,133 @@ def texto_numero(valor: float | None, unidade: str) -> str:
         Valor formatado ou indicacao de indisponibilidade.
     """
     return f"{valor:.1f} {unidade}" if valor is not None else "Indisponível"
+
+
+def selecao_cadastrada(
+    database: Path, codigo: int | None, cultura: str | None, uf: str | None = None
+) -> tuple[Municipio | None, dict | None]:
+    """Busca o municipio e o seguro correspondentes a uma selecao valida.
+
+    Args:
+        database: Base de municipios e seguros.
+        codigo: Codigo do municipio selecionado.
+        cultura: Cultura selecionada.
+        uf: UF selecionada, quando informada.
+
+    Returns:
+        Municipio e apolice, ou valores ausentes se nao houver cadastro.
+    """
+    if not codigo or not cultura:
+        return None, None
+    cidade = next(
+        (item for item in cadastrados(database) if item.codigo_ibge == codigo), None
+    )
+    if cidade is None or (uf is not None and cidade.uf != uf):
+        return None, None
+    if cultura not in culturas(cidade.uf, database):
+        return None, None
+    apolice = next(
+        (item for item in seguros(database, codigo) if item["cultura"] == cultura),
+        None,
+    )
+    return cidade, apolice
+
+
+def painel_risco(clima: dict, apolice: dict | None) -> html.Section:
+    """Apresenta risco simulado atual e diario para a cultura selecionada.
+
+    Args:
+        clima: Dados climaticos atuais e previstos.
+        apolice: Limites e valor simulados, ou None se nao houver cadastro.
+
+    Returns:
+        Secao de alertas climaticos.
+    """
+    titulo = html.H2([icone("danger-triangle-bold"), "Alertas de risco simulados"])
+    if apolice is None:
+        return html.Section(
+            [
+                titulo,
+                html.P(
+                    "Cadastre esta cultura no município para gerar limites simulados."
+                ),
+            ],
+            className="panel notice",
+        )
+    minimo = apolice["precipitacao_minima_mm"]
+    maximo = apolice["temperatura_maxima_c"]
+    temperatura, chuva, nivel, fator = avaliar_risco(
+        clima["temperature_current_c"], clima["rainfall_next_7d_mm"], maximo, minimo
+    )
+    icones = {
+        "Normal": "check-circle-bold",
+        "Alerta": "danger-triangle-bold",
+        "Crítico": "danger-circle-bold",
+    }
+    dias = []
+    for dia in clima["daily_forecast"]:
+        maxima = dia.get("temperature_max_c")
+        temp_dia = (
+            classificar_temperatura(maxima, maximo)
+            if maxima is not None
+            else "Indisponível"
+        )
+        chuva_dia = classificar_precipitacao(dia["precipitation_mm"], minimo)
+        dias.append(
+            html.Tr(
+                [
+                    html.Td(dia["date"]),
+                    html.Td(
+                        [
+                            icone(icones.get(temp_dia, "question-circle-bold"), 16),
+                            f" {temp_dia} ({texto_numero(maxima, '°C')})",
+                        ]
+                    ),
+                    html.Td(
+                        [
+                            icone(icones[chuva_dia], 16),
+                            f" {chuva_dia} ({texto_numero(dia['precipitation_mm'], 'mm')})",
+                        ]
+                    ),
+                ]
+            )
+        )
+    return html.Section(
+        [
+            titulo,
+            html.P(
+                f"Limites simulados: temperatura máxima {maximo:.1f} °C; precipitação mínima {minimo:.1f} mm."
+            ),
+            html.P([icone(icones[temperatura]), f" Temperatura atual: {temperatura}."]),
+            html.P(
+                [icone(icones[chuva]), f" Chuva prevista acumulada em 7 dias: {chuva}."]
+            ),
+            html.P(
+                [
+                    icone(icones[nivel]),
+                    f" Hoje: {nivel} — indenização simulada de {fator:.0%}: R$ {apolice['valor_segurado'] * fator:.2f}.",
+                ]
+            ),
+            html.Table(
+                [
+                    html.Thead(
+                        html.Tr(
+                            [
+                                html.Th("Data"),
+                                html.Th("Temperatura máxima prevista"),
+                                html.Th("Chuva diária prevista"),
+                            ]
+                        )
+                    ),
+                    html.Tbody(dias),
+                ]
+            ),
+            html.Small(
+                "Valores e limites aleatórios para demonstração; não representam contrato ou pagamento. As chuvas são previsões, inclusive para hoje."
+            ),
+        ],
+        className="panel notice",
+    )
 
 
 def condicao_climatica(codigo: int | None, noite: bool = False) -> tuple[str, str]:
@@ -588,6 +718,7 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
         Aplicacao Dash pronta para executar.
     """
     preparar_cadastro(database)
+    preparar_esquema(database)
     weather_url = api_url or os.environ.get(
         "OPENMETEO_API_URL", "http://127.0.0.1:8000"
     )
@@ -642,6 +773,10 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
                                 placeholder="Selecione o município",
                                 id="cadastro-cidade",
                             ),
+                            dcc.Dropdown(
+                                placeholder="Selecione a cultura IBGE",
+                                id="cadastro-cultura",
+                            ),
                             html.Button(
                                 [icone("add-circle-bold"), "Cadastrar / atualizar"],
                                 id="cadastrar",
@@ -693,6 +828,8 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
             dcc.Store(id="contexto"),
             dcc.Store(id="contexto-relatorio"),
             dcc.Store(id="historico-chat", storage_type="memory"),
+            dcc.Store(id="relatorio-em-andamento", data=False),
+            dcc.Store(id="chat-em-andamento", data=False),
             html.Section(
                 [
                     html.H2([icone("document-text-bold"), "Relatório técnico"]),
@@ -700,13 +837,20 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
                         "Ao gerar, os dados públicos selecionados serão enviados à Groq; "
                         "o mapa consulta o OpenStreetMap e a execução é registrada no Prefect. "
                         "Se o LangSmith estiver ativado, a análise e os dados enviados "
-                        "ao agente também serão registrados nesse serviço. "
+                        "ao agente também serão registrados nesse serviço; a geração "
+                        "do PDF registra apenas dados operacionais, sem seu conteúdo. "
                         "A análise gerada por IA exige revisão profissional."
                     ),
                     html.Button(
                         [icone("file-download-bold"), "Gerar relatório PDF"],
                         id="gerar-relatorio",
                         n_clicks=0,
+                        disabled=True,
+                    ),
+                    html.P(
+                        "Selecione uma cidade e cultura cadastradas.",
+                        id="relatorio-disponibilidade",
+                        role="status",
                     ),
                     dcc.Download(id="download-relatorio"),
                     dcc.Loading(html.Div(id="relatorio-status", role="status")),
@@ -740,17 +884,43 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
                                 n_clicks=0,
                                 className="chat-clear",
                                 title="Limpar mensagens e histórico desta aba",
+                                disabled=True,
                             ),
                         ],
                         className="chat-header",
                     ),
                     html.P(
-                        "Ao enviar, a conversa recente e os dados selecionados serão enviados "
+                        "No modo clima, a conversa recente e os dados selecionados serão enviados "
                         "à Groq. Não inclua dados pessoais, apólices ou credenciais. "
                         "Se o LangSmith estiver ativado, perguntas, histórico, dados e "
                         "respostas também serão registrados nesse serviço. "
-                        "A sessão mantém até 10 trocas e é reiniciada ao trocar cidade ou cultura.",
+                        "No modo seguro simulado, as respostas são calculadas localmente; "
+                        "se ativado, esse serviço também registra a pergunta, o histórico "
+                        "e a resposta, incluindo os valores simulados. "
+                        "A sessão é reiniciada ao trocar de modo, cidade ou cultura.",
                         className="chat-privacy",
+                    ),
+                    dcc.RadioItems(
+                        id="chat-modo",
+                        options=[
+                            {
+                                "label": "Clima e produtividade (Groq)",
+                                "value": "clima",
+                                "disabled": True,
+                            },
+                            {
+                                "label": "Seguro simulado (local)",
+                                "value": "seguro",
+                                "disabled": True,
+                            },
+                        ],
+                        value="clima",
+                    ),
+                    html.P(
+                        "Selecione uma cidade e cultura cadastradas.",
+                        id="chat-disponibilidade",
+                        className="chat-privacy",
+                        role="status",
                     ),
                     html.Div(
                         renderizar_conversa([]),
@@ -765,11 +935,13 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
                                 id="pergunta",
                                 placeholder="Escreva sua mensagem...",
                                 maxLength=4000,
+                                disabled=True,
                             ),
                             html.Button(
                                 [icone("plain-2-bold", 21), html.Span("Enviar")],
                                 id="perguntar",
                                 n_clicks=0,
+                                disabled=True,
                             ),
                         ],
                         className="chat-composer",
@@ -791,29 +963,35 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
             {"label": nome, "value": codigo} for codigo, nome in catalogo(uf, database)
         ]
 
+    @app.callback(Output("cadastro-cultura", "options"), Input("cadastro-uf", "value"))
+    def opcoes_cultura_cadastro(uf):
+        return culturas(uf, database) if uf else []
+
     @app.callback(
         Output("cadastro-status", "children"),
         Output("cadastro-versao", "data"),
         Input("cadastrar", "n_clicks"),
         State("cadastro-uf", "value"),
         State("cadastro-cidade", "value"),
+        State("cadastro-cultura", "value"),
         State("cadastro-versao", "data"),
         prevent_initial_call=True,
     )
-    def registrar(_clicks, uf, codigo, versao):
-        if not uf or not codigo:
-            return "Selecione UF e município.", no_update
+    def registrar(_clicks, uf, codigo, cultura, versao):
+        if not uf or not codigo or not cultura:
+            return "Selecione UF, município e cultura.", no_update
         if codigo not in {item[0] for item in catalogo(uf, database)}:
             return "O município selecionado não pertence a esta UF.", no_update
         try:
-            latitude, longitude = coordenadas_geobr(codigo, uf)
-            cadastrar(codigo, latitude, longitude, database)
+            executar_cadastro(codigo, uf, cultura, database)
         except (
             OSError,
             RuntimeError,
             ValueError,
             KeyError,
             requests.RequestException,
+            PrefectException,
+            sqlite3.Error,
         ) as exc:
             logger.exception("Falha ao cadastrar municipio %s", codigo)
             return f"Não foi possível cadastrar o município: {exc}", no_update
@@ -866,14 +1044,84 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
         )
 
     @app.callback(
+        Output("gerar-relatorio", "disabled"),
+        Output("pergunta", "disabled"),
+        Output("perguntar", "disabled"),
+        Output("limpar-chat", "disabled"),
+        Output("chat-modo", "options"),
+        Output("relatorio-disponibilidade", "children"),
+        Output("chat-disponibilidade", "children"),
+        Input("filtro-uf", "value"),
+        Input("filtro-cidade", "value"),
+        Input("filtro-cultura", "value"),
+        Input("cadastro-versao", "data"),
+        Input("contexto", "data"),
+        Input("contexto-relatorio", "data"),
+        Input("relatorio-em-andamento", "data"),
+        Input("chat-em-andamento", "data"),
+    )
+    def disponibilidade(
+        uf, codigo, cultura, _versao, contexto, token, pdf_ocupado, chat_ocupado
+    ):
+        try:
+            cidade, apolice = (
+                selecao_cadastrada(database, codigo, cultura, uf)
+                if uf
+                else (None, None)
+            )
+        except sqlite3.Error:
+            logger.exception("Falha ao verificar cadastro da selecao")
+            cidade, apolice = None, None
+            aviso = "Não foi possível verificar o cadastro. Consulte os logs."
+        else:
+            aviso = (
+                "Não há informação de seguro para a cidade e cultura selecionadas. Cadastre a combinação."
+                if uf and codigo and cultura
+                else "Selecione uma cidade e cultura cadastradas."
+            )
+        cadastrado = cidade is not None and apolice is not None
+        contexto_atual = (
+            isinstance(contexto, dict)
+            and contexto.get("codigo_ibge") == codigo
+            and contexto.get("cultura") == cultura
+            and contexto.get("uf") == uf
+            and bool(token)
+        )
+        chat_bloqueado = not cadastrado or bool(chat_ocupado)
+        opcoes = [
+            {
+                "label": "Clima e produtividade (Groq)",
+                "value": "clima",
+                "disabled": chat_bloqueado,
+            },
+            {
+                "label": "Seguro simulado (local)",
+                "value": "seguro",
+                "disabled": chat_bloqueado,
+            },
+        ]
+        return (
+            not cadastrado or not contexto_atual or bool(pdf_ocupado),
+            chat_bloqueado,
+            chat_bloqueado,
+            chat_bloqueado,
+            opcoes,
+            aviso
+            if not cadastrado
+            else ("" if contexto_atual else "Aguarde os dados climáticos da seleção."),
+            aviso if not cadastrado else "",
+        )
+
+    @app.callback(
         Output("dados", "children"),
         Output("contexto", "data"),
         Output("contexto-relatorio", "data"),
         Input("filtro-cidade", "value"),
         Input("filtro-cultura", "value"),
         Input("atualizar", "n_clicks"),
+        Input("cadastro-versao", "data"),
     )
-    def atualizar(codigo, cultura, _clicks):
+    def atualizar(codigo, cultura, _clicks, _versao):
         if not codigo or not cultura:
             return (
                 html.Div(
@@ -920,10 +1168,6 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
                 (
                     "Vento atual",
                     texto_numero(clima.get("wind_speed_current_kmh"), "km/h"),
-                ),
-                (
-                    "Chuva últimos 30 dias",
-                    texto_numero(clima["rainfall_last_30d_mm"], "mm"),
                 ),
                 (
                     "Chuva prevista 7 dias",
@@ -1010,6 +1254,17 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
                             ),
                         ],
                         className="panel notice",
+                    ),
+                    painel_risco(
+                        clima,
+                        next(
+                            (
+                                item
+                                for item in seguros(database, codigo)
+                                if item["cultura"] == cultura
+                            ),
+                            None,
+                        ),
                     ),
                     visualizacoes(cidade, clima, rendimentos),
                     html.Section(
@@ -1134,7 +1389,13 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
                 ],
             }
             return conteudo, contexto, assinador.dumps(snapshot)
-        except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+        except (
+            requests.RequestException,
+            ValueError,
+            KeyError,
+            TypeError,
+            sqlite3.Error,
+        ) as exc:
             logger.exception("Falha na consulta climatica ou nos dados de %s", codigo)
             if isinstance(exc, requests.RequestException):
                 message = "API climática indisponível. Inicie o serviço e verifique a conexão."
@@ -1239,7 +1500,7 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
         State("filtro-cultura", "value"),
         State("filtro-uf", "value"),
         prevent_initial_call=True,
-        running=[(Output("gerar-relatorio", "disabled"), True, False)],
+        running=[(Output("relatorio-em-andamento", "data"), True, False)],
     )
     def baixar_relatorio(_clicks, token, codigo, cultura, uf):
         if not token:
@@ -1261,12 +1522,23 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
             or contexto["uf"] != uf
         ):
             return no_update, "Aguarde a atualização da cidade e cultura selecionadas."
+        try:
+            cidade, apolice = selecao_cadastrada(database, codigo, cultura, uf)
+        except sqlite3.Error:
+            logger.exception("Falha ao verificar cadastro do relatório")
+            return no_update, "Não foi possível verificar o cadastro. Consulte os logs."
+        if cidade is None or apolice is None:
+            return (
+                no_update,
+                "Não há informação de seguro para a cidade e cultura selecionadas.",
+            )
         if not (os.environ.get("GROQ_API_KEY") or os.environ.get("GROQ_API")):
             return no_update, "Configure GROQ_API_KEY ou GROQ_API para usar o agente."
         if not os.environ.get("PREFECT_API_URL"):
             return no_update, "Configure PREFECT_API_URL para gerar o relatório."
         clima = contexto["clima"]
         try:
+            snapshot["apolice"] = apolice
             figuras = [
                 grafico_mapa(
                     snapshot["latitude"], snapshot["longitude"], contexto["municipio"]
@@ -1312,13 +1584,14 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
         Input("limpar-chat", "n_clicks"),
         Input("filtro-cidade", "value"),
         Input("filtro-cultura", "value"),
+        Input("chat-modo", "value"),
         State("pergunta", "value"),
         State("contexto", "data"),
         State("historico-chat", "data"),
+        State("filtro-uf", "value"),
         prevent_initial_call=True,
         running=[
-            (Output("perguntar", "disabled"), True, False),
-            (Output("limpar-chat", "disabled"), True, False),
+            (Output("chat-em-andamento", "data"), True, False),
         ],
     )
     def perguntar(
@@ -1326,9 +1599,11 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
         _limpar,
         codigo,
         cultura,
+        modo,
         pergunta,
         contexto,
         historico,
+        uf,
     ):
         if any(
             prop in ctx.triggered_prop_ids
@@ -1336,26 +1611,54 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
                 "limpar-chat.n_clicks",
                 "filtro-cidade.value",
                 "filtro-cultura.value",
+                "chat-modo.value",
             )
         ):
             return None, renderizar_conversa([]), "", ""
-        if not contexto:
+        if modo not in ("clima", "seguro"):
+            return no_update, no_update, "Selecione o modo de conversa.", no_update
+        if modo == "clima" and not contexto:
             return (
                 no_update,
                 no_update,
                 "Carregue os dados de um município e cultura antes de perguntar.",
                 no_update,
             )
-        if contexto["codigo_ibge"] != codigo or contexto["cultura"] != cultura:
+        if modo == "clima" and (
+            contexto["codigo_ibge"] != codigo or contexto["cultura"] != cultura
+        ):
             return (
                 no_update,
                 no_update,
                 "Aguarde a atualização dos dados da cidade e cultura selecionadas.",
                 no_update,
             )
+        try:
+            cidade, apolice = (
+                selecao_cadastrada(database, codigo, cultura, uf)
+                if uf
+                else (None, None)
+            )
+        except sqlite3.Error:
+            logger.exception("Falha ao verificar cadastro do chat")
+            return (
+                no_update,
+                no_update,
+                "Não foi possível verificar o cadastro. Consulte os logs.",
+                no_update,
+            )
+        if cidade is None or apolice is None:
+            return (
+                no_update,
+                no_update,
+                "Não há informação de seguro para a cidade e cultura selecionadas.",
+                no_update,
+            )
         if not pergunta or not pergunta.strip():
             return no_update, no_update, "Digite uma pergunta.", no_update
-        if not (os.environ.get("GROQ_API_KEY") or os.environ.get("GROQ_API")):
+        if modo == "clima" and not (
+            os.environ.get("GROQ_API_KEY") or os.environ.get("GROQ_API")
+        ):
             return (
                 no_update,
                 no_update,
@@ -1368,6 +1671,7 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
             isinstance(historico, dict)
             and historico.get("codigo") == codigo
             and historico.get("cultura") == cultura
+            and historico.get("modo", "clima") == modo
             and isinstance(historico.get("mensagens"), list)
         ):
             mensagens = historico["mensagens"]
@@ -1392,7 +1696,18 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
             )
         try:
             anteriores = mensagens[-18:]
-            resposta = responder(pergunta, contexto, anteriores)
+            if modo == "seguro":
+                clima = consultar_clima(cidade, weather_url)
+                resposta = responder_seguro(
+                    f"{cidade.nome}/{cidade.uf}",
+                    cultura,
+                    clima,
+                    apolice,
+                    pergunta=pergunta.strip(),
+                    historico=anteriores,
+                )
+            else:
+                resposta = responder(pergunta, contexto, anteriores)
             hora = datetime.now(ZoneInfo("America/Sao_Paulo")).strftime("%H:%M")
             mensagens = [
                 *anteriores,
@@ -1400,13 +1715,26 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
                 {"role": "assistant", "content": resposta, "hora": hora},
             ]
             return (
-                {"codigo": codigo, "cultura": cultura, "mensagens": mensagens},
+                {
+                    "codigo": codigo,
+                    "cultura": cultura,
+                    "modo": modo,
+                    "mensagens": mensagens,
+                },
                 renderizar_conversa(mensagens),
                 "",
                 "",
             )
         except ConfiguracaoLangSmithError as exc:
             return no_update, no_update, str(exc), no_update
+        except (requests.RequestException, sqlite3.Error) as exc:
+            logger.error("Falha na consulta local do seguro: %s", type(exc).__name__)
+            return (
+                no_update,
+                no_update,
+                "Não foi possível consultar os dados do seguro ou do clima. Consulte os logs.",
+                no_update,
+            )
         except NotFoundError:
             logger.error("Modelo ou endpoint Groq indisponivel.")
             return (
@@ -1417,7 +1745,14 @@ def criar_app(database: Path = DATABASE, api_url: str | None = None) -> Dash:
                 no_update,
             )
         except (GroqError, ValueError, RuntimeError, KeyError, TypeError) as exc:
-            logger.error("Falha no agente Groq: %s", type(exc).__name__)
+            logger.error("Falha na conversa (%s): %s", modo, type(exc).__name__)
+            if modo == "seguro":
+                return (
+                    no_update,
+                    no_update,
+                    "Não foi possível calcular a simulação de seguro. Consulte os logs.",
+                    no_update,
+                )
             return (
                 no_update,
                 no_update,
@@ -1434,6 +1769,7 @@ def main() -> None:
     database = Path(os.environ.get("CALANGO_DB", str(DATABASE)))
     importar_municipios_carteira(database)
     garantir_municipio_padrao(database)
+    preparar_carteira(database)
     app = criar_app(database)
     app.run(
         host=os.environ.get("DASH_HOST", "127.0.0.1"),

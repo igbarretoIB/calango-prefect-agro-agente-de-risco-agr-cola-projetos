@@ -3,6 +3,7 @@
 import argparse
 import csv
 import sqlite3
+from collections.abc import Iterator
 from contextlib import closing
 from math import isfinite
 from pathlib import Path
@@ -188,7 +189,9 @@ def import_climate(connection: sqlite3.Connection, path: Path) -> int:
     return count
 
 
-def productivity_rows(path: Path, year: int):
+def productivity_rows(
+    path: Path, year: int
+) -> Iterator[tuple[int, str, str, float | None, str]]:
     """Le os rendimentos estaduais de uma planilha anual.
 
     Args:

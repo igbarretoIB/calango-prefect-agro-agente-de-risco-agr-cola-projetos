@@ -37,6 +37,7 @@ services:
       PREFECT_API_URL: http://host.docker.internal:4200/api
       OPENMETEO_API_URL: http://openmeteo-api:8000
       CLIMATE_DATA_DIR: /opt/prefect/data
+      CARTEIRA_DB: /opt/prefect/carteira/calango.sqlite3
     restart: unless-stopped
     # Disponibiliza o gateway do host ao container no Windows e Docker Desktop.
     extra_hosts:
@@ -44,6 +45,7 @@ services:
     # Todas as réplicas leem e escrevem snapshots no mesmo volume nomeado.
     volumes:
       - climate_data:/opt/prefect/data
+      - ../../data:/opt/prefect/carteira:ro
 
   # Site de documentação MkDocs, separado do processo de execução dos flows.
   docs:

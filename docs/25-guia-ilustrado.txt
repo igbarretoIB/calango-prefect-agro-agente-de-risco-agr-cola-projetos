@@ -1,0 +1,19 @@
+ETAPA 25 - GUIA DO USUARIO ILUSTRADO
+
+Objetivo
+Documentar visualmente o uso dos principais componentes do painel Dash.
+
+Passos
+1. Iniciar uma instancia isolada da aplicacao com cidade, clima, produtividade,
+   limites e valores ficticios, sem utilizar a carteira real.
+2. Capturar no navegador o cadastro, os filtros, os cartoes de previsao,
+   o resumo, os desvios e os alertas diarios.
+3. Capturar o mapa, os graficos de clima, vento e rendimento, as tabelas,
+   o chat local e o botao do relatorio habilitado e desabilitado.
+4. Acrescentar as imagens ao guia com descricoes, passos de uso, orientacoes
+   sobre privacidade e a identificacao dos dados como exemplos ficticios.
+
+Verificacoes
+As capturas mostram a interface executada com a base de demonstracao. O chat
+foi consultado apenas no modo local, sem chamadas a Groq. As imagens do mapa
+mantem a atribuicao ao OpenStreetMap.

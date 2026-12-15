@@ -6,7 +6,7 @@
 flowchart LR
     Fontes["CSV climático + planilhas estaduais"] --> Importacao["src.dataset"]
     Importacao --> Base["SQLite: data/calango.sqlite3"]
-    Geobr["geobr: malha municipal"] --> Cadastro["src.municipios"]
+    Geobr["geobr: malha municipal"] --> Cadastro["Prefect: cadastro de cidade e cultura"]
     Cadastro --> Base
     Base --> Servicos["dashboard.servicos"]
     Meteo["Open-Meteo"] --> API["API FastAPI"]
@@ -14,14 +14,15 @@ flowchart LR
     Servicos --> Painel["Painel Dash"]
     Geobr --> Painel
     Painel --> Chat["agente.chat: LangChain + Groq"]
+    Painel --> Seguro["agente.seguro: cálculo local"]
     Painel --> Relatorio["Prefect: fluxo do relatório"]
     Relatorio --> Chat
     Relatorio --> PDF["Chromium: PDF"]
 ```
 
-O fluxo do painel consulta a API diretamente. O pipeline anterior usa a mesma
-implementação de API, mas possui workers, snapshots e regras próprias de
-apólice; não utiliza o SQLite do painel como fonte de decisões.
+O fluxo do painel consulta a API diretamente. Os workers consultam os seguros
+simulados confirmados no SQLite do painel, montado em somente leitura, e
+armazenam snapshots em seu próprio volume.
 
 ## Mapa dos diretórios
 
@@ -29,20 +30,25 @@ apólice; não utiliza o SQLite do painel como fonte de decisões.
 |---|---|
 | `src/dataset.py` | Importar CSV climático e planilhas anuais ao SQLite. |
 | `src/municipios.py` | Cadastro, catálogo, malha, ponto representativo, centroide e limites. |
+| `src/carteira.py` e `src/risco.py` | Migração, cadastro, exportação e regras de seguro simulado. |
 | `src/indicadores.py` | Consultar culturas e rendimentos e calcular referências estaduais. |
 | `dashboard/servicos.py` | Consultar a API e reunir clima e referências no contexto do painel. |
 | `dashboard/app.py` | Layout Dash, callbacks, filtros, mapas, gráficos, conversa e download. |
 | `dashboard/fluxo_relatorio.py` | Orquestrar a recuperação do recorte, a análise e a geração do PDF. |
+| `dashboard/fluxo_cadastro.py` | Orquestrar cadastro de município e cultura com Prefect. |
 | `dashboard/relatorio.py` | Montar HTML, gráficos e análise Markdown e imprimir PDF no Chromium. |
 | `agente/chat.py` | Validar a conversa e consultar o agente Groq com dados selecionados. |
+| `agente/seguro.py` | Responder localmente com o risco e a indenização simulados. |
 | `prefect/prefect-workers/api/` | API climática FastAPI usada pelo painel e pelos workers. |
-| `prefect/prefect-workers/flows/` | Coleta, persistência de snapshots e decisões do pipeline anterior. |
+| `prefect/prefect-workers/flows/` | Coleta, persistência de snapshots e decisões do pipeline climático. |
 | `pdf/` | Gerador separado para PDFs de documentação, não o relatório do painel. |
 | `scripts/coverage_report.py` | Executar testes com cobertura e abrir o HTML com Playwright. |
 | `docs/` | Fonte MkDocs, configuração e registros numerados de construção. |
 
 As assinaturas e docstrings das funções principais estão em
-[Código e docstrings](codigo.md).
+[Código e docstrings](codigo.md); as entradas, saídas e responsabilidades
+por arquivo estão em [Scripts Python](scripts_python.md). A procedência e o passo a passo de
+importação das fontes estão em [Bases climáticas e IBGE](bases_de_dados.md).
 
 ## Importação e persistência
 
@@ -56,8 +62,10 @@ em rendimento positivo; o abacaxi usa `frutos/ha`.
 `cadastro_municipios` é independente das tabelas reimportadas e preserva as
 coordenadas cadastradas. Ao iniciar o painel, municípios de `carteira.csv`
 são adicionados sem sobrescrever cadastros existentes e Luiziânia/SP é
-garantida como padrão. A carteira não é alterada. O volume `./data` do Compose
-do painel persiste o SQLite; os snapshots dos workers ficam em outro volume.
+garantida como padrão. A carteira original não é alterada; os seguros migrados
+e novos são mantidos no SQLite e exportados para `data/carteira.csv`. O volume
+`./data` do Compose do painel persiste o SQLite; os snapshots dos workers ficam
+em outro volume. Veja [Seguro simulado](seguros_simulados.md).
 
 ## Município, clima e indicadores
 
@@ -83,12 +91,16 @@ das fontes fornecidas. Esses indicadores não são diagnóstico ou decisão.
 
 ## Conversa com o agente
 
-Ao enviar uma pergunta, o painel fornece à função `responder` o contexto
+No modo de seguro, a resposta é calculada localmente e não enviada ao Groq;
+trocar de modo limpa o histórico. No modo clima, o painel fornece à função `responder` o contexto
 agregado da seleção e o histórico recente; a ferramenta do agente devolve
 esse mesmo contexto. A chamada usa LangChain e `ChatGroq`, com
 `openai/gpt-oss-120b` como padrão configurável por `GROQ_MODEL`. O rastreamento
 LangSmith é opcional e desativado por padrão; quando ativado, registra a
 execução completa do agente, com o contexto, a conversa e as respostas.
+O seguro registra pergunta, histórico e resposta com valores simulados; a
+geração do PDF registra evento operacional sem o conteúdo do documento; consulte
+[os limites de cada trace](bibliotecas/langsmith.md#traces-dos-tres-caminhos).
 
 O histórico fica em memória na aba, com até dez trocas, e é reiniciado ao
 trocar de cidade ou cultura. Não inclua dados pessoais, de apólices nem
@@ -120,7 +132,9 @@ ser revisado e não é laudo pericial nem previsão de produtividade municipal.
 | `GROQ_MODEL` | Modelo Groq opcional; se vazio, usa o padrão da aplicação. |
 | `LANGSMITH_TRACING` | Ativa o rastreamento completo somente com `true`; padrão `false`. |
 | `LANGSMITH_API_KEY` | Chave necessária quando o rastreamento estiver ativado. |
-| `LANGSMITH_PROJECT` | Projeto LangSmith; padrão `calango-agro`. |
+| `LANGSMITH_ENDPOINT` | Endpoint do LangSmith; o Compose usa `https://api.smith.langchain.com` por padrão. |
+| `LANGSMITH_AGENT_ID`, `LANGSMITH_AGENT_ENVIRONMENT` | Destino de agente e ambiente; no Compose, padrões `calango-agro` e `local`. O agente precisa existir no workspace. |
+| `LANGSMITH_PROJECT` | Projeto alternativo na execução local sem destino de agente; padrão `calango-agro`. Não é passado pelo Compose do painel. |
 | `PREFECT_API_URL` | Endereço do servidor Prefect, necessário para gerar PDF. |
 
 O Compose do painel define seus próprios endereços internos e publica o Dash

@@ -1,0 +1,13 @@
+31 - Chaves de API para novos ambientes
+Data: 15/12/2026
+
+1. Criado um guia de chaves de API no menu do usuário, com informações de
+   Groq, LangSmith, OpenWeatherMap e uso sem chave do endpoint Open-Meteo.
+2. Ampliadas as páginas Groq, LangSmith e OpenWeatherMap com explicações dos
+   serviços, criação de credenciais, configuração, testes e cuidados.
+3. Documentados o arquivo .env local do painel, precedência de variáveis,
+   rastreamento opcional e Secret Block separado do Prefect.
+4. Incluídos avisos sobre privacidade, custos, acesso ao ambiente, rotação e
+   não divulgação de chaves.
+5. Os procedimentos referenciam as páginas oficiais dos provedores; não foram
+   criadas contas, geradas chaves ou executadas requisições autenticadas.

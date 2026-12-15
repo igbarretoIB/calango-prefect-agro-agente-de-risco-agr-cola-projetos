@@ -11,10 +11,22 @@ Uma **imagem** reúne o sistema base, as dependências e os arquivos necessário
 um **container** é uma instância executável dessa imagem. Containers isolam
 processos e dependências, mas podem compartilhar redes e volumes.
 
-No projeto, as imagens são construídas a partir de Dockerfiles. A imagem
-`calango-agro-worker:local` inclui a API FastAPI, os flows Prefect, os testes e
-a carteira CSV. A imagem de documentação instala MkDocs Material e contém o
-site. O Prefect Server e o PostgreSQL usam imagens oficiais.
+O **Docker Engine** recebe comandos do cliente Docker, constrói imagens e
+gerencia containers, redes e volumes. No Docker Desktop para Windows, estes
+containers Linux são executados em um ambiente Linux gerenciado pelo Desktop.
+Uma imagem é um modelo imutável; cada container adiciona uma camada gravável
+temporária. Apagar o container não apaga automaticamente volumes ou diretórios
+do host montados nele.
+
+Um **Dockerfile** é a receita de build; `.dockerignore` limita o que pode
+entrar no contexto enviado ao build. Uma **tag** identifica uma imagem, mas
+pode passar a apontar para outra imagem após uma reconstrução.
+
+No projeto, as imagens são construídas a partir de Dockerfiles. O Dockerfile
+de `calango-agro-worker:local` prevê a API FastAPI, os flows Prefect, os testes
+e as regras de risco. A carteira é fornecida em tempo de execução. A imagem
+de documentação instala MkDocs Material e contém o site. O Prefect Server e o
+PostgreSQL usam imagens oficiais.
 
 ### Dockerfile do worker
 
@@ -25,12 +37,23 @@ O arquivo `prefect/prefect-workers/Dockerfile.worker`:
 2. define `/opt/prefect` como diretório de trabalho;
 3. instala as dependências listadas em
    `prefect/prefect-workers/requirements.txt`;
-4. copia `flows/`, `api/`, `tests/`, `deploy.py` e `carteira.csv` para a imagem;
+4. copia `flows/`, `api/`, `tests/`, `deploy.py` e as regras de risco;
 5. define o comando padrão para iniciar um worker do pool `encontro-05`.
 
 O Compose substitui esse comando padrão para iniciar a API no serviço
 `openmeteo-api` ou para executar comandos pontuais, como o registro dos
 deployments. Por isso, a mesma imagem pode atender a esses usos distintos.
+
+O `.dockerignore` continua excluindo `carteira.csv`. O worker lê os registros
+confirmados do SQLite montado em modo somente leitura, sem copiar a carteira
+para a imagem; veja [Dockerfiles comentados](dockerfiles_comentados.md).
+
+### Dockerfile da API e do painel
+
+`dashboard/Dockerfile` tem uma etapa comum e dois destinos de build: `api` e
+`dashboard`. O Compose seleciona o destino apropriado para cada imagem.
+O painel instala dependências Python e Chromium para gerar PDFs; a API instala
+apenas as dependências do worker necessárias ao serviço.
 
 ### Dockerfile da documentação
 
@@ -48,6 +71,10 @@ Docker e evita incluir credenciais locais na imagem. A chave OpenWeatherMap
 deve continuar somente no Secret Block do Prefect; não a coloque no Dockerfile,
 na imagem ou em arquivos versionados.
 
+Os três Dockerfiles e o `.dockerignore` são apresentados e comentados em
+[Dockerfiles comentados](dockerfiles_comentados.md). Para o código completo
+dos três Compose, leia [Compose comentado](compose_comentado.md).
+
 ## Docker Compose
 
 Docker Compose descreve e opera vários serviços relacionados usando um arquivo
@@ -60,7 +87,7 @@ Este repositório mantém três Compose separados:
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `prefect/prefect-scheduler/docker-compose.scheduler.yml` | PostgreSQL, Prefect Server/API/UI e inicialização idempotente do work pool. |
+| `prefect/prefect-scheduler/docker-compose.scheduler.yml` | PostgreSQL, Prefect Server/API/UI e tentativa de inicialização do work pool. |
 | `prefect/prefect-workers/docker-compose.worker.yml` | API Open-Meteo, réplicas dos workers, site MkDocs e volume dos snapshots. |
 | `docker-compose.risco.yml` | Painel agroclimático e sua própria API meteorológica, isolados dos outros projetos. |
 
@@ -85,6 +112,9 @@ apenas a rede interna do Compose; a pasta `data` é montada para preservar o
 cadastro. O arquivo `.env` da raiz fornece `GROQ_API_KEY` ou `GROQ_API`, sem
 ser copiado para a imagem. Em ambientes compartilhados, usuários com acesso
 ao Docker podem inspecionar variáveis dos contêineres; proteja esse acesso.
+Confira saúde, endpoints e critérios de teste no
+[roteiro operacional](operacao_testes.md). Não execute testes de interrupção
+ou mudança de escala em um ambiente compartilhado sem autorização.
 
 Se o Docker Desktop no Windows falhar no build com erro de
 `x-docker-expose-session-sharedkey`, tente, no mesmo terminal:
@@ -111,7 +141,9 @@ Compose, e a porta 8051 evita conflito com aplicações já usando a porta 8050.
   ao PostgreSQL pela rede interna do Compose e publica a porta `4200` do
   container no host. A verificação `/api/health` confirma que a API está pronta.
 - **`prefect-init`**: serviço de execução única. Aguarda a saúde do servidor e
-  cria ou atualiza o work pool `encontro-05`; termina depois de concluir.
+  tenta criar ou atualizar o work pool `encontro-05`. Seu comando atual mascara
+  qualquer falha de criação com `|| echo`; estado de saída zero não prova que o
+  pool foi criado. Verifique o pool e os logs antes de iniciar os deployments.
 
 O arquivo `.env` deve ser criado a partir de
 `prefect/prefect-scheduler/.env.example` e contém as configurações locais do
@@ -135,7 +167,9 @@ para interpolar as variáveis da conexão e o serviço PostgreSQL o recebe por
 
 A API e a documentação ficam vinculadas ao loopback do host; assim, elas não
 são publicadas diretamente em todas as interfaces de rede. A UI do Prefect é
-publicada na porta `4200` pelo Compose do scheduler.
+publicada como `4200:4200` pelo Compose do scheduler, sem restrição explícita
+ao loopback. Dependendo da rede e do firewall, pode ficar acessível a outras
+máquinas; proteja essa porta.
 
 ## Comandos usados no projeto
 
@@ -161,11 +195,13 @@ docker compose -f prefect\prefect-workers\docker-compose.worker.yml build
 
 O contexto de build é a raiz do projeto (`../..` relativo ao arquivo Compose).
 O `dockerfile` seleciona `prefect/prefect-workers/Dockerfile.worker` para a
-imagem da API/worker e `docs/Dockerfile` para o site. O comando pode reutilizar
-camadas que não mudaram; para reconstruir sem cache, use `--no-cache` somente
-quando necessário.
+imagem da API/worker e `docs/Dockerfile` para o site. O Docker pode reutilizar
+camadas que não mudaram. O build pode baixar dependências e não inicia os serviços.
 
 ### Iniciar os serviços
+
+Os comandos abaixo alteram serviços e escala. Execute apenas em ambiente
+autorizado, após preparar e validar a base de seguros compartilhada.
 
 ```powershell
 docker compose -f prefect\prefect-scheduler\docker-compose.scheduler.yml up -d
@@ -218,6 +254,9 @@ containers.
 
 ### Escalar workers
 
+Os comandos desta seção alteram serviços e podem interromper runs. Use-os
+somente em ambiente isolado e autorizado, preservando a escala original.
+
 ```powershell
 docker compose -f prefect\prefect-workers\docker-compose.worker.yml up -d --scale prefect-worker=4
 docker compose -f prefect\prefect-workers\docker-compose.worker.yml ps
@@ -264,14 +303,44 @@ docker exec -it <container> sh
 `docker images` lista imagens locais; `docker volume ls` lista volumes; `docker
 inspect` exibe configuração detalhada de um recurso. `docker exec` abre um shell
 no container em execução para diagnóstico. Substitua `<container>` pelo nome ou
-ID mostrado em `docker compose ps`; saia do shell com `exit`.
+ID mostrado em `docker compose ps`; saia do shell com `exit`. A saída completa
+de `inspect` pode conter variáveis sensíveis: não a compartilhe.
+
+### Referência rápida dos principais comandos
+
+| Comando | Finalidade | Efeito e cuidados |
+|---|---|---|
+| `docker version` | Mostra versões do cliente e servidor Docker. | Somente consulta; exige Engine acessível para mostrar servidor. |
+| `docker info` | Exibe informações do Engine. | Pode revelar caminhos e detalhes do ambiente. |
+| `docker ps` | Lista containers em execução. | `docker ps -a` também mostra containers parados. |
+| `docker images` | Lista imagens locais e tags. | Uma tag não garante uma versão imutável. |
+| `docker logs --tail 100 <container>` | Mostra linhas recentes do container. | Logs podem conter dados sensíveis. |
+| `docker stats --no-stream` | Mostra uma amostra de uso de recursos. | Uso instantâneo não é teste de escalabilidade. |
+| `docker exec -it <container> sh` | Abre shell em um container ativo. | Comandos executados nele podem alterar arquivos ou dados montados. |
+| `docker volume ls` | Lista volumes. | Não verifica se um backup é recuperável. |
+| `docker system df` | Resume espaço usado pelo Docker. | Somente consulta; não remove recursos. |
+| `docker compose -f <arquivo> config --quiet` | Valida configuração Compose sem imprimi-la. | Não testa build ou conectividade. |
+| `docker compose -f <arquivo> build <serviço>` | Constrói a imagem de um serviço. | Pode baixar dependências; não inicia o serviço. |
+| `docker compose -f <arquivo> up -d <serviço>` | Cria/inicia serviço em segundo plano. | Pode recriar containers ou iniciar dependências. |
+| `docker compose -f <arquivo> ps` | Consulta o estado dos serviços. | `running` não equivale a `healthy`. |
+| `docker compose -f <arquivo> logs --tail 100 <serviço>` | Consulta logs recentes do serviço. | Saída pode conter informações sensíveis. |
+| `docker compose -f <arquivo> exec <serviço> <comando>` | Executa comando em container existente. | O comando pode alterar dados; não cria container pontual. |
+| `docker compose -f <arquivo> run --rm <serviço> <comando>` | Executa comando em container pontual, removido ao terminar. | Pode iniciar dependências; volumes e dados persistem. |
+| `docker compose -f <arquivo> stop <serviço>` | Para um serviço sem remover o container. | Interrompe operações em andamento. |
+| `docker compose -f <arquivo> down` | Remove containers e rede do projeto. | Preserva volumes nomeados; `-v` também os remove. |
+
+Substitua os itens entre `< >` por nomes reais **sem** os sinais angulares:
+no PowerShell eles não são argumentos literais. Evite `docker system prune`,
+remoção de imagens e volumes ou mudança de escala em um host compartilhado sem
+revisar os recursos afetados e obter autorização.
 
 ## Fluxo operacional recomendado
 
 1. Criar e conferir o `.env` local do PostgreSQL sem sobrescrever dados.
 2. Validar ambos os Compose com `config --quiet`.
 3. Iniciar o scheduler e aguardar o healthcheck do Prefect Server.
-4. Construir e iniciar API, MkDocs e a escala desejada de workers.
+4. Preparar e validar a carteira simulada; construir e iniciar API, MkDocs e a
+   escala desejada de workers.
 5. Registrar deployments com o comando `run --rm`.
 6. Conferir os serviços com `ps`, os logs e os endpoints documentados no
    [guia do usuário](guia_do_usuario.md).

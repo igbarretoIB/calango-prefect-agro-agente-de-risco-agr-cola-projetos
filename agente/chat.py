@@ -10,6 +10,12 @@ from langchain_groq import ChatGroq
 from langsmith import Client, tracing_context
 from pydantic import SecretStr
 
+from agente.rastreamento import (
+    ConfiguracaoLangSmithError as ConfiguracaoLangSmithError,
+    _configurar_rastreamento as _configurar_rastreamento,
+    configurar_destino,
+)
+
 SYSTEM = """Voce e um assistente de apoio ao Calango Agro. Responda em portugues.
 Use somente o contexto selecionado e a ferramenta de dados. Informe quando
 faltarem dados. A temperatura diaria e comparada com media climatologica
@@ -22,24 +28,6 @@ Explique que indicadores de desvio nao sao diagnostico de risco agronomico.
 Se a pergunta for sobre outra cidade ou cultura, peca que ela seja selecionada.
 Nao invente precos ou cotacoes, que nao estao disponiveis no contexto.
 """
-
-
-class ConfiguracaoLangSmithError(ValueError):
-    """Indica configuracao invalida do rastreamento LangSmith."""
-
-
-def _configurar_rastreamento() -> tuple[bool, str]:
-    valor = os.environ.get("LANGSMITH_TRACING", "").strip().lower()
-    if valor not in ("", "false", "true"):
-        raise ConfiguracaoLangSmithError("LANGSMITH_TRACING deve ser true ou false.")
-    ativo = valor == "true"
-    chave = os.environ.get("LANGSMITH_API_KEY") or os.environ.get("LANGSMITH_API", "")
-    if ativo and not chave.strip():
-        raise ConfiguracaoLangSmithError(
-            "Configure LANGSMITH_API_KEY ou LANGSMITH_API para ativar o rastreamento."
-        )
-    projeto = os.environ.get("LANGSMITH_PROJECT", "").strip() or "calango-agro"
-    return ativo, projeto
 
 
 def responder(
@@ -88,7 +76,7 @@ def responder(
         raise ValueError("Configure GROQ_API_KEY ou GROQ_API antes de usar o agente.")
     if origem not in ("chat", "relatorio"):
         raise ValueError("Origem da consulta inválida.")
-    rastreamento_ativo, projeto = _configurar_rastreamento()
+    rastreamento_ativo, projeto, destino = configurar_destino()
     dados = json.dumps(contexto, ensure_ascii=False, allow_nan=False)
 
     @tool
@@ -109,7 +97,8 @@ def responder(
     client = Client(api_key=chave_langsmith) if rastreamento_ativo else None
     with tracing_context(
         enabled=rastreamento_ativo,
-        project_name=projeto,
+        project_name=projeto if destino is None else None,
+        address=destino,
         tags=["calango-agro", origem],
         client=client,
     ):

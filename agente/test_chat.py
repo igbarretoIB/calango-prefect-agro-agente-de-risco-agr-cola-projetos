@@ -7,7 +7,7 @@ import httpx
 import pytest
 from langchain_groq import ChatGroq
 from langchain_core.tracers.langchain import LangChainTracer
-from langsmith import Client
+from langsmith import Client, get_tracing_context
 
 from agente.chat import ConfiguracaoLangSmithError, _configurar_rastreamento, responder
 
@@ -17,6 +17,8 @@ def desativar_rastreamento_externo(monkeypatch):
     """Isola os testes da configuracao local do LangSmith."""
     monkeypatch.setenv("LANGSMITH_TRACING", "false")
     monkeypatch.setenv("LANGSMITH_ENDPOINT", "http://127.0.0.1:9")
+    monkeypatch.delenv("LANGSMITH_AGENT_ID", raising=False)
+    monkeypatch.delenv("LANGSMITH_AGENT_ENVIRONMENT", raising=False)
     monkeypatch.setattr(Client, "create_run", lambda *args, **kwargs: None)
     monkeypatch.setattr(Client, "update_run", lambda *args, **kwargs: None)
     monkeypatch.setattr(Client, "_send_multipart_req", lambda *args, **kwargs: None)
@@ -308,6 +310,101 @@ def test_rastreamento_invalido_interrompe_antes_da_chamada(
     monkeypatch.setenv("LANGSMITH_TRACING", configuracao)
     monkeypatch.setenv("LANGSMITH_API_KEY", chave)
     with pytest.raises(ConfiguracaoLangSmithError, match=mensagem):
+        responder("Pergunta fictícia", {})
+
+
+def test_rastreamento_usa_destino_do_agente_em_vez_do_projeto(monkeypatch):
+    """Encaminha o trace ao agente e ambiente sem contatar servicos externos."""
+    monkeypatch.setenv("GROQ_API_KEY", "chave-de-teste")
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+    monkeypatch.setenv("LANGSMITH_API_KEY", "chave-de-teste")
+    monkeypatch.setenv("LANGSMITH_PROJECT", "projeto-antigo")
+    monkeypatch.setenv("LANGSMITH_AGENT_ID", "calango-agro")
+    monkeypatch.setenv("LANGSMITH_AGENT_ENVIRONMENT", "local")
+    contextos = []
+
+    class FakeAgent:
+        def invoke(self, *_args, **_kwargs):
+            contextos.append(get_tracing_context())
+            return {"messages": [SimpleNamespace(text="Resposta simulada.")]}
+
+    monkeypatch.setattr("agente.chat.create_agent", lambda **kwargs: FakeAgent())
+    assert responder("Pergunta fictícia", {}) == "Resposta simulada."
+    assert contextos[0]["project_name"] is None
+    assert contextos[0]["address"]["id"] == "calango-agro"
+    assert contextos[0]["address"]["environment"] == "LOCAL"
+
+
+def test_tracer_langchain_recebe_destino_do_agente(monkeypatch):
+    """Verifica o destino do tracer com respostas de modelo simuladas."""
+    monkeypatch.setenv("GROQ_API_KEY", "chave-de-teste")
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+    monkeypatch.setenv("LANGSMITH_API_KEY", "chave-de-teste")
+    monkeypatch.setenv("LANGSMITH_PROJECT", "projeto-antigo")
+    monkeypatch.setenv("LANGSMITH_AGENT_ID", "calango-agro")
+    monkeypatch.setenv("LANGSMITH_AGENT_ENVIRONMENT", "local")
+    destinos = []
+    monkeypatch.setattr(
+        LangChainTracer,
+        "_persist_run_single",
+        lambda self, run: destinos.append((run.name, self.address)),
+    )
+    monkeypatch.setattr(
+        LangChainTracer, "_update_run_single", staticmethod(lambda run: None)
+    )
+
+    def resposta(_request):
+        return httpx.Response(
+            200,
+            json={
+                "id": "teste",
+                "object": "chat.completion",
+                "created": 1,
+                "model": "openai/gpt-oss-120b",
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {
+                            "role": "assistant",
+                            "content": "Resposta simulada.",
+                        },
+                        "finish_reason": "stop",
+                    }
+                ],
+            },
+        )
+
+    cliente = httpx.Client(transport=httpx.MockTransport(resposta))
+    monkeypatch.setattr(
+        "agente.chat.ChatGroq", lambda **kwargs: ChatGroq(**kwargs, http_client=cliente)
+    )
+    try:
+        assert responder("Pergunta fictícia", {}) == "Resposta simulada."
+    finally:
+        cliente.close()
+    assert any(
+        nome == "calango-agro-chat"
+        and destino is not None
+        and destino["id"] == "calango-agro"
+        and destino["environment"] == "LOCAL"
+        for nome, destino in destinos
+    )
+
+
+@pytest.mark.parametrize(
+    ("identificador", "ambiente"),
+    [("calango-agro", ""), ("", "local"), ("calango-agro", "invalido")],
+)
+def test_rastreamento_rejeita_destino_incompleto_ou_invalido(
+    monkeypatch, identificador, ambiente
+):
+    """Rejeita destino incorreto antes de chamar o agente."""
+    monkeypatch.setenv("GROQ_API_KEY", "chave-de-teste")
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+    monkeypatch.setenv("LANGSMITH_API_KEY", "chave-de-teste")
+    monkeypatch.setenv("LANGSMITH_AGENT_ID", identificador)
+    monkeypatch.setenv("LANGSMITH_AGENT_ENVIRONMENT", ambiente)
+    with pytest.raises(ConfiguracaoLangSmithError):
         responder("Pergunta fictícia", {})
 
 

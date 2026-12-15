@@ -11,7 +11,7 @@ from flows.logic import (
 from flows.clima import _reference_date
 
 
-def policy(number: str, municipality: str, limit: float = 100) -> dict:
+def policy(number: str, municipality: str, limit: float = 8) -> dict:
     """Monta uma apólice de teste com valores padrão válidos.
 
     Args:
@@ -28,9 +28,9 @@ def policy(number: str, municipality: str, limit: float = 100) -> dict:
         "latitude": 0.0,
         "longitude": 0.0,
         "cultura": "soja",
-        "limite_chuva_mm": limit,
+        "precipitacao_minima_mm": limit,
+        "temperatura_maxima_c": 35,
         "valor_segurado": 1000.0,
-        "fator": 0.4,
     }
 
 
@@ -83,14 +83,16 @@ class PipelineLogicTests(unittest.TestCase):
                 {
                     "municipio": "Uberaba",
                     "suspeito": False,
+                    "temperature_openmeteo_c": 25,
                     "rainfall_last_30d_mm": 80,
                     "rainfall_next_7d_mm": 0,
                 },
                 {
                     "municipio": "Lavras",
                     "suspeito": False,
+                    "temperature_openmeteo_c": 25,
                     "rainfall_last_30d_mm": 100,
-                    "rainfall_next_7d_mm": 4.9,
+                    "rainfall_next_7d_mm": 10,
                 },
                 {
                     "municipio": "Unaí",
@@ -101,25 +103,44 @@ class PipelineLogicTests(unittest.TestCase):
                 {
                     "municipio": "Araxá",
                     "suspeito": False,
+                    "temperature_openmeteo_c": 25,
                     "rainfall_last_30d_mm": 110,
-                    "rainfall_next_7d_mm": 5,
+                    "rainfall_next_7d_mm": 16,
                 },
             ],
-            "failed_municipalities": [
-                {"municipio": "Janaúba", "erro": "timeout"}
-            ],
+            "failed_municipalities": [{"municipio": "Janaúba", "erro": "timeout"}],
         }
 
         result = decide_policies(policies, collection)
 
         self.assertEqual(len(result["indemnities"]), 1)
-        self.assertEqual(result["indemnities"][0]["valor_indenizacao"], 400)
+        self.assertEqual(result["indemnities"][0]["valor_indenizacao"], 200)
         self.assertEqual(len(result["alerts"]), 1)
         self.assertEqual(result["alerts"][0]["apolice"], "ALERT")
+        self.assertEqual(result["alerts"][0]["valor_indenizacao"], 100)
         self.assertEqual(
             {item["apolice"] for item in result["manual_checks"]},
             {"SUSPECT", "FAILED"},
         )
+
+    def test_historical_reference_does_not_use_todays_temperature(self) -> None:
+        """Encaminha para revisao quando a temperatura pertence a outra data."""
+        collection = {
+            "reference_date": "2024-01-01",
+            "municipalities": [
+                {
+                    "municipio": "Uberaba",
+                    "suspeito": False,
+                    "temperature_openmeteo_c": 40,
+                    "temperature_observed_date": "2024-01-02",
+                    "rainfall_next_7d_mm": 1,
+                }
+            ],
+            "failed_municipalities": [],
+        }
+        result = decide_policies([policy("A", "Uberaba")], collection)
+        self.assertEqual(len(result["manual_checks"]), 1)
+        self.assertFalse(result["indemnities"])
 
 
 if __name__ == "__main__":

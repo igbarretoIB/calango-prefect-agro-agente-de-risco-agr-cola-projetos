@@ -33,7 +33,9 @@ services:
       LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
       LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
       LANGSMITH_API: ${LANGSMITH_API:-}
-      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-calango-agro}
+      LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-https://api.smith.langchain.com}
+      LANGSMITH_AGENT_ID: ${LANGSMITH_AGENT_ID:-calango-agro}
+      LANGSMITH_AGENT_ENVIRONMENT: ${LANGSMITH_AGENT_ENVIRONMENT:-local}
     ports:
       - "127.0.0.1:8051:8050"
     extra_hosts:

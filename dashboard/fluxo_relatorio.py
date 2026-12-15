@@ -9,6 +9,7 @@ from prefect import flow, task
 from prefect.cache_policies import NO_CACHE
 
 from agente.chat import responder
+from agente.rastreamento import rastrear_operacao
 from dashboard.relatorio import gerar_pdf
 
 _snapshots: dict[str, tuple[dict, list[go.Figure]]] = {}
@@ -41,16 +42,16 @@ def recuperar_dados(identificador: str) -> tuple[dict, list[go.Figure]]:
 
 
 @task(name="redigir-analise-do-agente", persist_result=False, cache_policy=NO_CACHE)
-def redigir_analise(snapshot: dict) -> str:
+def redigir_analise(contexto: dict) -> str:
     """Solicita ao agente uma analise dos dados publicos selecionados.
 
     Args:
-        snapshot: Dados do painel e metadados de exibicao.
+        contexto: Dados publicos climaticos e de produtividade.
 
     Returns:
         Texto produzido pelo agente.
     """
-    return responder(INSTRUCAO, snapshot["contexto"], origem="relatorio")
+    return responder(INSTRUCAO, contexto, origem="relatorio")
 
 
 @task(name="gerar-pdf", persist_result=False, cache_policy=NO_CACHE)
@@ -65,7 +66,8 @@ def gerar_documento(snapshot: dict, analise: str, figuras: list[go.Figure]) -> b
     Returns:
         PDF em memoria.
     """
-    return gerar_pdf(snapshot, analise, figuras)
+    with rastrear_operacao("pdf"):
+        return gerar_pdf(snapshot, analise, figuras)
 
 
 @flow(name="gerar-relatorio-agroclimatico", persist_result=False)
@@ -79,7 +81,7 @@ def fluxo_relatorio(identificador: str) -> bytes:
         PDF gerado pelo fluxo.
     """
     snapshot, figuras = recuperar_dados(identificador)
-    analise = redigir_analise(snapshot)
+    analise = redigir_analise(snapshot["contexto"])
     return gerar_documento(snapshot, analise, figuras)
 
 

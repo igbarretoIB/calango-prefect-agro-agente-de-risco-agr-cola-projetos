@@ -18,6 +18,7 @@ from playwright.sync_api import sync_playwright
 from plotly.offline import get_plotlyjs
 
 from dashboard.servicos import desvio
+from src.risco import avaliar_risco, classificar_precipitacao, classificar_temperatura
 
 LOGO = Path(__file__).parent / "assets" / "logo_calango_agro.png"
 
@@ -90,6 +91,7 @@ def montar_html(snapshot: dict, analise: str, figuras: list[go.Figure]) -> str:
         raise ValueError("A análise e os quatro gráficos são obrigatórios.")
     contexto = snapshot["contexto"]
     clima = contexto["clima"]
+    apolice = snapshot["apolice"]
     dia = contexto["dia_comparado"]
     referencia = contexto["referencia_estadual"]
     unidade = contexto["produtividade_unidade"] or ""
@@ -98,7 +100,6 @@ def montar_html(snapshot: dict, analise: str, figuras: list[go.Figure]) -> str:
         ["Temperatura atual", _valor(clima["temperature_current_c"], "°C")],
         ["Umidade atual", _valor(clima.get("humidity_current_percent"), "%")],
         ["Vento atual", _valor(clima.get("wind_speed_current_kmh"), "km/h")],
-        ["Chuva dos últimos 30 dias", _valor(clima["rainfall_last_30d_mm"], "mm")],
         ["Chuva prevista em 7 dias", _valor(clima["rainfall_next_7d_mm"], "mm")],
         [
             "Rendimento estadual médio",
@@ -122,6 +123,42 @@ def montar_html(snapshot: dict, analise: str, figuras: list[go.Figure]) -> str:
     rendimentos = [
         [linha["ano"], _valor(linha["rendimento"], linha["unidade"] or "")]
         for linha in contexto["produtividade_anual"]
+    ]
+    minimo = apolice["precipitacao_minima_mm"]
+    maximo = apolice["temperatura_maxima_c"]
+    temperatura, chuva, nivel, fator = avaliar_risco(
+        clima["temperature_current_c"], clima["rainfall_next_7d_mm"], maximo, minimo
+    )
+    alertas = [
+        ["Limite máximo de temperatura", _valor(maximo, "°C")],
+        ["Limite mínimo de precipitação", _valor(minimo, "mm")],
+        [
+            "Temperatura atual",
+            f"{_valor(clima['temperature_current_c'], '°C')} — {temperatura}",
+        ],
+        [
+            "Chuva prevista em 7 dias",
+            f"{_valor(clima['rainfall_next_7d_mm'], 'mm')} — {chuva}",
+        ],
+        ["Valor segurado simulado", f"R$ {apolice['valor_segurado']:.2f}"],
+        [
+            "Pior status e indenização simulada",
+            f"{nivel} — {fator:.0%}: R$ {apolice['valor_segurado'] * fator:.2f}",
+        ],
+    ]
+    alertas_diarios = [
+        [
+            item["date"],
+            (
+                f"{_valor(item['temperature_max_c'], '°C')} — "
+                f"{classificar_temperatura(item['temperature_max_c'], maximo)}"
+                if item.get("temperature_max_c") is not None
+                else "Indisponível"
+            ),
+            f"{_valor(item['precipitation_mm'], 'mm')} — "
+            f"{classificar_precipitacao(item['precipitation_mm'], minimo)}",
+        ]
+        for item in clima["daily_forecast"]
     ]
     graficos = []
     for figura in figuras:
@@ -182,15 +219,22 @@ produtividade ou decisão de seguro.</p>
 <h3>Comparação climática — {escape(dia["date"])}</h3>{desvios}
 <p>Média estadual de rendimento: {contexto["produtividade_anos_validos"]} ano(s)
 com valor positivo entre 2023 e 2025; não é previsão municipal.</p>
-<h2>3. Previsão diária</h2>{_tabela(["Data", "Condição", "Mín.", "Máx.", "Média", "Chuva", "Vento máx."], previsao)}
-<h2>4. Visualizações do painel</h2>
+<h2>3. Alertas de risco simulados</h2>{_tabela(["Indicador", "Resultado"], alertas)}
+<p>O resumo compara a temperatura atual e a chuva prevista acumulada dos sete dias,
+incluindo hoje. A tabela diária compara a temperatura máxima e a chuva previstas
+com os mesmos limites simulados.</p>
+{_tabela(["Data", "Temperatura máxima prevista", "Chuva diária prevista"], alertas_diarios)}
+<p class="aviso">Valores e limites aleatórios para demonstração; não representam
+contrato ou pagamento. As chuvas são previsões, inclusive para hoje.</p>
+<h2>4. Previsão diária</h2>{_tabela(["Data", "Condição", "Mín.", "Máx.", "Média", "Chuva", "Vento máx."], previsao)}
+<h2>5. Visualizações do painel</h2>
 <h3>Mapa do município</h3><div id="grafico-0" class="grafico"></div>
 <p>Ponto representativo municipal; mapa OpenStreetMap.</p>
 <h3>Temperatura e precipitação</h3><div id="grafico-1" class="grafico"></div>
 <h3>Vento máximo diário</h3><div id="grafico-2" class="grafico"></div>
 <h3>Rendimento estadual anual</h3><div id="grafico-3" class="grafico"></div>
-<h2>5. Rendimento estadual por ano</h2>{_tabela(["Ano", "Rendimento estadual"], rendimentos)}
-<h2>6. Fontes e limitações</h2>
+<h2>6. Rendimento estadual por ano</h2>{_tabela(["Ano", "Rendimento estadual"], rendimentos)}
+<h2>7. Fontes e limitações</h2>
 <p>Open-Meteo: condições climáticas modeladas e previsão, fuso America/Sao_Paulo.
 A temperatura e comparada com a média mensal histórica estadual dos municípios
 de 1975–2024. A referência diária de chuva é a média mensal dividida pelo número

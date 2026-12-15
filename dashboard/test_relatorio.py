@@ -48,6 +48,12 @@ def snapshot():
         "capturado_em": "01/02/2024 12:00:00",
         "condicao_atual": "Chuva",
         "condicoes_previstas": ["Chuva"],
+        "apolice": {
+            "cultura": "Soja",
+            "precipitacao_minima_mm": 5,
+            "temperatura_maxima_c": 35,
+            "valor_segurado": 3000,
+        },
     }
 
 
@@ -61,9 +67,17 @@ def test_html_inclui_dados_graficos_e_escapa_analise(snapshot):
         "Cidade Exemplo",
         "2024-02-01",
         "3000.0 kg/ha",
-        "Chuva dos últimos 30 dias",
+        "Chuva prevista em 7 dias",
         "2023 e 2025",
         "não é previsão municipal",
+        "Alertas de risco simulados",
+        "35.0 °C",
+        "5.0 mm",
+        "25.0 °C — Normal",
+        "7.0 mm — Alerta",
+        "Alerta — 10%: R$ 300.00",
+        "30.0 °C — Alerta",
+        "1.0 mm — Crítico",
     ):
         assert texto in html
     assert all(f'id="grafico-{i}"' in html for i in range(4))
@@ -131,6 +145,21 @@ def test_pdf_apresenta_analise_markdown_como_conteudo(snapshot):
     assert "### Condições" not in texto
     assert "**Chuva:**" not in texto
     assert "| Vento |" not in texto
+    for trecho in (
+        "Alertas de risco simulados",
+        "35.0 °C",
+        "7.0 mm",
+        "300.00",
+        "Crítico",
+    ):
+        assert trecho in texto
+
+
+def test_alerta_diario_sem_temperatura_maxima(snapshot):
+    """Mostra temperatura indisponivel sem inventar classificacao."""
+    snapshot["contexto"]["clima"]["daily_forecast"][0]["temperature_max_c"] = None
+    html = montar_html(snapshot, "Análise.", [go.Figure() for _ in range(4)])
+    assert "<td>Indisponível</td><td>1.0 mm — Crítico</td>" in html
 
 
 def test_encadeamento_e_erro_interrompem_antes_do_pdf(monkeypatch, snapshot):
@@ -163,9 +192,11 @@ def test_agente_recebe_somente_contexto_selecionado(monkeypatch, snapshot):
         return "Análise."
 
     monkeypatch.setattr(fluxo, "responder", responder)
-    assert fluxo.redigir_analise.fn(snapshot) == "Análise."
+    assert fluxo.redigir_analise.fn(snapshot["contexto"]) == "Análise."
     assert recebido == snapshot["contexto"]
     assert "latitude" not in recebido
+    assert "apolice" not in recebido
+    assert "valor_segurado" not in recebido
 
 
 def test_dados_temporarios_sao_removidos_em_falha(monkeypatch, snapshot):

@@ -1,0 +1,7 @@
+37 - Trace de clima e produtividade no LangSmith
+
+1. Adicionada a captura do trace calango-agro-chat antes da conversa de seguro.
+2. O guia identifica pergunta, resposta, chamada do modelo, duracao, tokens e
+   custo estimado, sem tratar a media historica como previsao de produtividade.
+3. A identificacao da conta foi ocultada na copia da imagem; a captura
+   original fornecida pelo usuario nao foi alterada.

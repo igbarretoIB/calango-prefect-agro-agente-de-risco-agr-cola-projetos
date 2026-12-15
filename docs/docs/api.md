@@ -82,6 +82,32 @@ produtos podem mudar; consulte a [página oficial de APIs](https://openweatherma
 Este projeto usa somente a [Current Weather API](https://openweathermap.org/api/current),
 que retorna condições atuais de uma coordenada em JSON.
 
+### Criar e configurar uma chave OpenWeatherMap
+
+1. Acesse o [cadastro oficial](https://home.openweathermap.org/users/sign_up),
+   crie sua conta e conclua a confirmação solicitada pelo provedor.
+2. Entre na conta e abra [API keys](https://home.openweathermap.org/api_keys).
+   Use uma chave disponibilizada para sua conta ou gere outra nessa página.
+   Confira o acesso à **Current Weather API**, os limites e eventuais custos
+   do plano. A ativação da chave pode não ser imediata.
+3. No Prefect Server que será usado pelo worker, abra **Blocks → Add Block →
+   Secret → Create**. Em **Block Name**, informe exatamente
+   `openweathermap-api-key`; no campo **Value**, insira a chave sem exibi-la
+   em capturas. Salve o Block.
+4. Confirme que o worker aponta para esse mesmo servidor Prefect. O flow usa
+   `Secret.load("openweathermap-api-key").get()`; a variável `.env` do painel
+   não configura automaticamente esse Block.
+5. Em ambiente isolado e autorizado, execute uma coleta de teste e confira o
+   estado das tasks. A coleta consulta provedores, grava snapshots e, se
+   concluir, pode acionar a Automation de indenizações. Não execute esse
+   teste no ambiente compartilhado sem autorização.
+
+Em caso de HTTP `401`, confira o valor armazenado, a ativação e o acesso da
+conta ao produto; `429` pode indicar limites do plano. Não copie para logs ou
+mensagens a URL completa: a chave é enviada no parâmetro `appid`. Em caso de
+exposição, rotacione a chave no provedor e atualize o Secret Block.
+Consulte também as [instruções oficiais para API keys](https://openweathermap.org/appid).
+
 ### Endpoint e campos usados
 
 ```text

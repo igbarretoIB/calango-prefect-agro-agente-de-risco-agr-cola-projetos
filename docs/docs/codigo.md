@@ -8,6 +8,8 @@ implementação de cada membro incluído.
 Use esta página para relacionar regras documentadas com a implementação. A
 suíte de testes, comandos e resultados observados está em
 [Testes](testes.md) e [Evidências](evidencias.md).
+Para uma visão por arquivo, com entradas, saídas e efeitos, consulte
+[Scripts Python](scripts_python.md).
 
 ## Base analítica e cadastro
 
@@ -48,6 +50,24 @@ Os critérios e limitações estão em [Componentes](componentes.md).
         - produtividade
         - referencia_estadual
 
+### Carteira e classificação de risco
+
+::: src.carteira
+    options:
+      members:
+        - preparar_esquema
+        - preparar_carteira
+        - registrar_seguro
+        - seguros
+
+::: src.risco
+    options:
+      members:
+        - classificar_temperatura
+        - classificar_precipitacao
+        - combinar_riscos
+        - avaliar_risco
+
 ## Painel e preparação de dados
 
 Os callbacks de cadastro, seleção, consulta, mapa, conversa e relatório são
@@ -64,6 +84,10 @@ contexto. As funções de visualização são compartilhadas com o relatório.
 ::: dashboard.app
     options:
       members:
+        - icone
+        - texto_numero
+        - selecao_cadastrada
+        - painel_risco
         - condicao_climatica
         - previsao_semana
         - grafico_mapa
@@ -85,6 +109,18 @@ distinto dos flows de apólices descritos adiante.
     options:
       members:
         - responder
+
+::: agente.seguro
+    options:
+      members:
+        - responder_seguro
+
+::: dashboard.fluxo_cadastro
+    options:
+      members:
+        - registrar_cidade
+        - fluxo_cadastro
+        - executar_cadastro
 
 ::: dashboard.fluxo_relatorio
     options:
@@ -154,6 +190,7 @@ falhas da integração Open-Meteo.
       members:
         - municipality_key
         - load_policies
+        - load_policies_database
         - unique_municipalities
         - failure_rate_exceeded
         - temperature_is_suspicious
@@ -216,15 +253,6 @@ mostra métodos de preparação, funções de teste, fixtures e asserts.
       members:
         - SnapshotStorageTests
 
-### Cenários controlados usados como evidência
-
-::: tests.evidence_scenarios
-    options:
-      members:
-        - _ControlledResponse
-        - _ControlledSecret
-        - _run_scenarios
-
 ## PDF e ferramentas de documentação
 
 ### Gerador de relatório PDF
@@ -261,10 +289,3 @@ mostra métodos de preparação, funções de teste, fixtures e asserts.
         - aguardar_servidor
         - abrir_com_playwright
         - main
-
-## Módulo legado
-
-`docs/app.py` pertence ao dashboard Dash legado do projeto ShopBrasil/Airflow;
-não é iniciado pelo Compose nem participa do pipeline Calango Agro. Foi
-intencionalmente excluído desta referência executável para manter a documentação
-do projeto atual focada nos módulos ativos.

@@ -1,0 +1,6 @@
+39 - Ampliacao das imagens da documentacao
+
+1. Adicionado o plugin mkdocs-glightbox aos requisitos do site e ao MkDocs.
+2. Imagens elegiveis passam a abrir em visualizacao ampliada, com zoom e
+   fechamento por botao ou tecla Esc; imagens ja vinculadas permanecem links.
+3. O plugin foi documentado no indice de bibliotecas e no guia do MkDocs.

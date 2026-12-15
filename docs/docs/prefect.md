@@ -523,21 +523,378 @@ def publicar_resumo(total_municipios: int) -> None:
 
 ## 10. Como o projeto usa Prefect
 
-| Necessidade | Implementação |
-|---|---|
-| Capturar clima por município | `@task` `capturar_municipio`, com retries para falhas transitórias. |
-| Executar municípios sem serializar as consultas | `capturar_municipio.submit(...)` e resolução dos futures no flow de coleta. |
-| Orquestrar a coleta completa | `@flow(name="coletar-dados-climaticos")`. |
-| Impedir decisões sobre coleta incompleta | O flow compara a taxa de falhas com o limite; acima de 20% termina `Failed`. |
-| Persistir dados de negócio | Tasks salvam snapshots versionados em volume compartilhado; os arquivos são a fonte de auditoria entre flows. |
-| Agendar coleta | Deployment com `CronSchedule(cron="0 6 * * *", timezone="America/Sao_Paulo")`. |
-| Processar indenizações somente após sucesso | Automation observa o evento `prefect.flow-run.Completed` da coleta e aciona o deployment separado. |
-| Proteger a credencial do fornecedor | `Secret.load("openweathermap-api-key")`; o valor não é registrado nos logs. |
-| Investigar falhas | Prefect UI/CLI exibem estados e logs de flow runs e task runs. |
+O projeto possui quatro flows, com duas formas distintas de execução:
 
-O Prefect grava metadados e o histórico da execução; os snapshots de negócio
-continuam sendo geridos pelo código de armazenamento do projeto. Essa separação
-permite auditar decisões mesmo quando é necessário executar novamente um flow.
+| Flow | Quando é chamado | Tasks | Resultado |
+|---|---|---|---|
+| `cadastrar-cidade-e-seguro` | Diretamente pelo processo Dash, ao confirmar um cadastro. | `registrar-cidade-e-seguro` | Cadastro e apólice simulada em SQLite; exportação CSV. |
+| `gerar-relatorio-agroclimatico` | Diretamente pelo processo Dash, ao solicitar o relatório. | `recuperar-dados-do-painel`, `redigir-analise-do-agente`, `gerar-pdf` | Bytes do PDF enviados ao navegador. |
+| `coletar-dados-climaticos` | Pelo deployment agendado ou por execução manual. | `capturar_municipio`, `salvar_coleta` | Coleta com dados, falhas e apólices; snapshot JSON. |
+| `processar-indenizacoes` | Pelo deployment acionado pela Automation ou por execução manual. | `calcular_decisoes` | Decisões simuladas e snapshot JSON. |
+
+Cadastro e relatório são chamados como funções no processo do painel; não
+dependem de deployment ou worker para iniciar, mas requerem `PREFECT_API_URL`.
+Os deployments dos outros dois flows são registrados por
+`prefect/prefect-workers/deploy.py`. Os nomes de tasks acima refletem os
+decoradores; na coleta e no processamento são usados os nomes das funções.
+Não execute deployments ou altere agendamentos em ambiente compartilhado sem
+autorização.
+
+### 10.1 Cadastro de cidade e seguro
+
+**Origem da chamada:** em `dashboard/app.py`, o callback `registrar` valida UF,
+código IBGE e cultura quando o usuário clica em **Cadastrar / atualizar**.
+Em seguida, chama `executar_cadastro(codigo, uf, cultura, database)`.
+
+**Flow e task:** `dashboard/fluxo_cadastro.py` exige `PREFECT_API_URL`, converte
+o caminho da base para texto e chama o flow diretamente:
+
+```python
+@flow(name="cadastrar-cidade-e-seguro", persist_result=False)
+def fluxo_cadastro(codigo: int, uf: str, cultura: str, database: str) -> None:
+    registrar_cidade(codigo, uf, cultura, database)
+```
+
+| Etapa | Entradas e origem | Saída e destino |
+|---|---|---|
+| Flow `fluxo_cadastro` | Código IBGE, UF, cultura selecionada e caminho SQLite recebidos do callback. | Retorna `None` após a task; erros são tratados pelo callback. |
+| Task `registrar_cidade` | Mesmos parâmetros; consulta municípios já cadastrados e, se necessário, coordenadas via geobr. | Chama `registrar_seguro`; retorna `None`. |
+| `registrar_seguro` | Município e cultura validados contra a base, além das coordenadas. | Grava `cadastro_municipios` e `seguros_simulados` no SQLite e exporta `carteira.csv` no mesmo diretório da base. |
+
+Na configuração padrão, o SQLite fica em `data/calango.sqlite3` e a exportação
+em `data/carteira.csv`; o Compose do painel monta `data` em `/app/data`.
+Para uma combinação nova de cidade e cultura, são sorteados limites de
+precipitação e temperatura e valor segurado. Repetir a combinação preserva
+os valores existentes. Uma falha na exportação pode ocorrer **após** o
+registro no SQLite; o usuário é informado e pode tentar novamente.
+
+#### Task `registrar-cidade-e-seguro`
+
+Implementação: `registrar_cidade` em `dashboard/fluxo_cadastro.py`. Ela é
+chamada uma vez por `fluxo_cadastro`, sem `.submit()`; a task não configura
+retries e usa `NO_CACHE` e `persist_result=False`. Trecho sem a docstring:
+
+```python
+@task(name="registrar-cidade-e-seguro", persist_result=False, cache_policy=NO_CACHE)
+def registrar_cidade(codigo: int, uf: str, cultura: str, database: str) -> None:
+    existente = next(
+        (
+            cidade
+            for cidade in cadastrados(Path(database))
+            if cidade.codigo_ibge == codigo
+        ),
+        None,
+    )
+    if existente is not None:
+        latitude, longitude = existente.latitude, existente.longitude
+    else:
+        latitude, longitude = coordenadas_geobr(codigo, uf)
+    registrar_seguro(codigo, uf, cultura, latitude, longitude, Path(database))
+```
+
+1. Recebe `codigo` inteiro do IBGE, `uf` e `cultura` em texto e `database`
+   com o caminho do SQLite, encaminhados pelo flow.
+2. `cadastrados` procura a cidade no banco. Se ela já existir, reutiliza suas
+   coordenadas; caso contrário, `coordenadas_geobr` obtém um ponto
+   representativo da malha municipal de 2020.
+3. `registrar_seguro` valida cultura e coordenadas, grava a cidade e a
+   apólice simulada e sincroniza o CSV. A task retorna `None`: seu resultado
+   de negócio são as alterações persistidas, não um objeto retornado.
+4. Erros de base, malha, validação ou exportação propagam para o flow; o
+   callback do painel exibe falha em vez de indicar sucesso.
+
+### 10.2 Relatório agroclimático
+
+**Origem da chamada:** ao clicar em **Gerar relatório PDF**, o callback
+`baixar_relatorio` em `dashboard/app.py` valida o recorte assinado, a seleção
+de cidade e cultura cadastradas, a configuração da Groq e a URL do Prefect.
+Ele adiciona a apólice ao recorte, prepara figuras Plotly e chama
+`executar_fluxo(snapshot, figuras)`.
+
+**Flow:** `dashboard/fluxo_relatorio.py` guarda temporariamente os dados em
+memória sob um identificador aleatório. O flow recebe esse identificador e
+encadeia as tasks de forma síncrona:
+
+```python
+@flow(name="gerar-relatorio-agroclimatico", persist_result=False)
+def fluxo_relatorio(identificador: str) -> bytes:
+    snapshot, figuras = recuperar_dados(identificador)
+    analise = redigir_analise(snapshot["contexto"])
+    return gerar_documento(snapshot, analise, figuras)
+```
+
+| Task | Entradas e origem | Saída e destino |
+|---|---|---|
+| `recuperar_dados` | Identificador recebido pelo flow; consulta o dicionário temporário no processo do painel. | Tupla `(snapshot, figuras)` para as próximas tasks. |
+| `redigir_analise` | `snapshot["contexto"]`, com dados públicos do recorte climático e de produtividade. | Texto do agente `responder(..., origem="relatorio")`; a chamada usa a integração Groq configurada. |
+| `gerar_documento` | Snapshot, texto da análise e figuras do painel. | Bytes do PDF renderizado por Chromium/Playwright. |
+
+`executar_fluxo` remove o recorte da memória em `finally`, inclusive em caso
+de erro; o callback entrega os bytes como `relatorio-calango-agro.pdf` ao
+navegador. O flow e as tasks usam `persist_result=False`; as tasks também
+usam `NO_CACHE`. Isso não impede que o Prefect registre metadados da execução.
+O projeto não grava esse PDF no volume de snapshots climáticos.
+
+#### Task `recuperar-dados-do-painel`
+
+`recuperar_dados` recebe o identificador gerado por `executar_fluxo` e lê o
+recorte do dicionário `_snapshots`, protegido pelo `_lock`. O armazenamento é
+memória local do processo Dash, não uma tabela do Prefect nem arquivo.
+Trecho de `dashboard/fluxo_relatorio.py`, sem a docstring:
+
+```python
+@task(name="recuperar-dados-do-painel", persist_result=False, cache_policy=NO_CACHE)
+def recuperar_dados(identificador: str) -> tuple[dict, list[go.Figure]]:
+    with _lock:
+        return _snapshots[identificador]
+```
+
+A saída é a tupla `(snapshot, figuras)`: o flow passa
+`snapshot["contexto"]` à próxima task e mantém o recorte e os gráficos para
+o PDF. Um identificador ausente causa erro; ele não é substituído por dados
+vazios. O `finally` em `executar_fluxo` remove o recorte ao terminar.
+
+#### Task `redigir-analise-do-agente`
+
+`redigir_analise` é chamada depois da recuperação e recebe apenas o
+`contexto` do recorte. O código abaixo é de `dashboard/fluxo_relatorio.py`,
+sem a docstring:
+
+```python
+@task(name="redigir-analise-do-agente", persist_result=False, cache_policy=NO_CACHE)
+def redigir_analise(contexto: dict) -> str:
+    return responder(INSTRUCAO, contexto, origem="relatorio")
+```
+
+`INSTRUCAO` pede análise em português com fontes e limitações, sem inventar
+dados ou previsão municipal. `responder`, em `agente/chat.py`, fornece o
+contexto selecionado ao agente LangChain/Groq; o rastreamento LangSmith é
+opcional. A saída é uma string usada por `gerar_documento`, não um arquivo.
+Configuração inválida, falha do serviço ou resposta vazia propagam erro e
+impedem que o flow apresente o relatório como gerado.
+
+#### Task `gerar-pdf`
+
+`gerar_documento` recebe o snapshot completo, a análise textual e a lista de
+figuras. O corpo da task delega a renderização a `dashboard/relatorio.py`;
+trecho de `dashboard/fluxo_relatorio.py`, sem a docstring:
+
+```python
+@task(name="gerar-pdf", persist_result=False, cache_policy=NO_CACHE)
+def gerar_documento(snapshot: dict, analise: str, figuras: list[go.Figure]) -> bytes:
+    return gerar_pdf(snapshot, analise, figuras)
+```
+
+`gerar_pdf` monta o HTML e usa Chromium/Playwright para renderizar gráficos,
+mapa e PDF. A saída são bytes devolvidos ao flow e enviados ao navegador pelo
+callback. Falhas de renderização, carregamento do mapa ou navegador são
+propagadas; não há PDF substituto de sucesso.
+
+### 10.3 Coleta climática por município
+
+**Origem da chamada:** `deploy.py` registra `coleta-climatica-diaria` no work
+pool `encontro-05`, com cron `0 6 * * *` e fuso `America/Sao_Paulo`. Após o
+registro, um worker disponível executa o deployment no horário ou quando ele
+é acionado manualmente. Os flows estão em `prefect/prefect-workers/flows/clima.py`.
+
+**Entrada:** `referencia` opcional aceita data ou timestamp ISO; quando ausente,
+usa a data atual em São Paulo. O flow lê as apólices da tabela
+`seguros_simulados` no SQLite indicado por `CARTEIRA_DB`, em modo somente
+leitura, e agrupa municípios por nome, rejeitando coordenadas conflitantes.
+No Compose do worker, a base é `/opt/prefect/carteira/calango.sqlite3`, montada
+de `data` em modo somente leitura. O CSV exportado não é a fonte dessa coleta.
+
+**Trecho adaptado da submissão e da persistência** (as etapas intermediárias de
+tratamento e montagem da coleta e a mensagem completa de erro foram omitidas):
+
+```python
+futures = [
+    capturar_municipio.submit(municipality, reference)
+    for municipality in municipalities
+]
+# O flow aguarda cada future e reúne resultados e falhas em collection.
+salvar_coleta(collection)
+if failure_rate_exceeded(len(failures), len(municipalities)):
+    raise RuntimeError("Coleta interrompida: mais de 20% de municípios falharam.")
+return collection
+```
+
+| Task | Entradas e origem | Saída e destino |
+|---|---|---|
+| `capturar_municipio` | Nome, latitude e longitude da carteira; data de referência. Consulta a API do projeto em `OPENMETEO_API_URL`, que acessa Open-Meteo, e a temperatura atual do OpenWeatherMap com `Secret.load("openweathermap-api-key")`. | Dicionário por município com temperaturas, divergência, flag de suspeita, chuva, histórico e previsão. A task tem duas novas tentativas com intervalo de 15 segundos. |
+| `salvar_coleta` | Dicionário `collection` montado pelo flow com apólices, resultados, falhas, data e metadados. | Grava JSON versionado e `latest.json` na categoria `coletas`; retorna o caminho do arquivo versionado. |
+
+As tasks de captura são submetidas com `.submit()` e seus futures são
+resolvidos pelo flow. Uma diferença **maior que 3 °C** entre fontes marca o
+município como suspeito. A coleta é salva mesmo com falhas parciais; acima
+de 20% de municípios com falha, o flow termina em `Failed` depois de salvar.
+Até 20%, retorna `collection`. A temperatura das fontes é atual, mesmo quando
+se fornece uma data de referência histórica.
+
+#### Task `capturar_municipio`
+
+Implementação em `prefect/prefect-workers/flows/clima.py`. O flow submete uma
+task para cada município único. Cada execução recebe um dicionário com
+`municipio`, `latitude` e `longitude` e uma `reference_date` no formato
+`AAAA-MM-DD`. Abaixo estão trechos do corpo, com etapas intermediárias
+omitidas:
+
+```python
+@task(retries=2, retry_delay_seconds=15, log_prints=True)
+def capturar_municipio(
+    municipality: dict[str, Any],
+    reference_date: str,
+) -> dict[str, Any]:
+    # Consulta a API climática do projeto com latitude, longitude e data.
+    # ...
+    api_key = Secret.load(SECRET_BLOCK_NAME).get()
+    if not api_key:
+        raise RuntimeError("O Secret Block OpenWeatherMap está vazio.")
+    temperature_meteo = _finite_temperature(
+        meteo.get("temperature_current_c"), "Open-Meteo"
+    )
+    temperature_openweather = _fetch_openweather_temperature(
+        municipality["latitude"],
+        municipality["longitude"],
+        api_key,
+    )
+    suspicious = temperature_is_suspicious(temperature_meteo, temperature_openweather)
+    # Monta e registra result com os valores obtidos.
+    return result
+```
+
+1. A API climática do projeto recebe coordenadas e data e consulta o
+   Open-Meteo; a task também busca a temperatura atual no OpenWeatherMap,
+   usando o Secret Block `openweathermap-api-key`.
+2. O dicionário retornado inclui `municipio`, temperaturas das duas fontes,
+   `temperature_observed_date`, `temperature_difference_c`, `suspeito`,
+   `rainfall_last_30d_mm`, `rainfall_next_7d_mm`, `daily_history` e
+   `daily_forecast`. A chuva de 30 dias é parte do snapshot da API, mas não
+   é o limite de seguro usado na decisão atual.
+3. A própria task não grava snapshot. Seu future entrega o resultado ao flow.
+   Em caso de falha há até duas novas tentativas com 15 segundos entre elas;
+   se esgotadas, o flow registra município e erro em `failed_municipalities`.
+   O valor do Secret não deve ser compartilhado em logs ou capturas.
+
+#### Task `salvar_coleta`
+
+Após reunir resultados e falhas, o flow chama a task com o dicionário
+`collection`. Este trecho de `flows/clima.py` omite apenas a docstring:
+
+```python
+@task(log_prints=True)
+def salvar_coleta(collection: dict[str, Any]) -> str:
+    path = save_snapshot("coletas", collection["reference_date"], collection)
+    get_run_logger().info("Snapshot de coleta salvo em %s", path)
+    return str(path)
+```
+
+A entrada contém `reference_date`, `created_at`, `run_id`,
+`total_municipalities`, `failed_count`, `municipalities`,
+`failed_municipalities` e `policies`. `save_snapshot` grava os dois JSONs
+descritos na seção 10.5; a task devolve o caminho do arquivo versionado, mas
+o flow retorna o próprio `collection` quando a taxa de falhas é permitida.
+Erro de gravação propaga para o flow. O salvamento acontece **antes** da
+verificação do limite de 20%, inclusive para uma coleta parcial.
+
+### 10.4 Processamento de indenizações simuladas
+
+**Origem da chamada:** `deploy.py` também registra o deployment
+`processar-indenizacoes`, sem agenda própria. A Automation configurada nesse
+arquivo reage ao evento `prefect.flow-run.Completed` do flow de coleta e
+chama o deployment de processamento. Ela passa o horário de início da run
+como `referencia`; uma execução manual também pode fornecer data ou timestamp.
+
+```python
+reference = _reference_date(referencia)
+collection = load_latest_snapshot("coletas", reference)
+if failure_rate_exceeded(
+    collection["failed_count"], collection["total_municipalities"]
+):
+    raise RuntimeError(
+        f"Não é possível processar {reference}: a coleta teve mais de 20% "
+        "de municípios com falha."
+    )
+return calcular_decisoes(collection)
+```
+
+| Etapa | Entradas e origem | Saída e destino |
+|---|---|---|
+| Flow `processar_indenizacoes` | `referencia`, normalizada para a data de São Paulo; lê `coletas/<data>/latest.json`. | Rejeita coleta ausente ou acima do limite de falhas; caso contrário, retorna o resultado da task. |
+| Task `calcular_decisoes` | Coleta persistida, incluindo apólices, dados e falhas por município. | Executa `decide_policies`, grava snapshot em `indenizacoes` e retorna data, metadados, ID da coleta e listas `indemnities`, `alerts` e `manual_checks`. |
+
+A decisão compara temperatura atual e chuva prevista em sete dias aos limites
+da apólice. Casos críticos aparecem em `indemnities`, alertas em `alerts` e
+dados faltantes, falhas, divergências ou temperatura de data diferente em
+`manual_checks`. Os valores são simulações, não pagamentos. Os detalhes e
+percentuais estão em [Seguro simulado](seguros_simulados.md).
+
+#### Task `calcular_decisoes`
+
+O flow chama essa task somente depois de ler e validar o snapshot de coleta.
+Ela recebe o dicionário completo `collection`; a função de negócio
+`decide_policies` combina as apólices e os resultados climáticos. Trechos
+de `flows/clima.py`, omitindo docstring e laços de log por apólice:
+
+```python
+@task(log_prints=True)
+def calcular_decisoes(collection: dict[str, Any]) -> dict[str, Any]:
+    decisions = decide_policies(collection["policies"], collection)
+    result = {
+        "reference_date": collection["reference_date"],
+        "created_at": datetime.now(ZoneInfo(TIME_ZONE)).isoformat(),
+        "run_id": str(uuid4()),
+        "collection_run_id": collection.get("run_id"),
+        "decisions": decisions,
+    }
+    path = save_snapshot("indenizacoes", collection["reference_date"], result)
+    # O código registra o caminho, as contagens e os itens das listas nos logs.
+    return result
+```
+
+1. `decide_policies` associa cada apólice ao município e verifica falhas,
+   suspeita de divergência, data da temperatura e validade dos dados.
+2. Apólices críticas vão para `decisions["indemnities"]`, alertas para
+   `decisions["alerts"]` e casos que precisam de revisão para
+   `decisions["manual_checks"]`. Uma apólice normal não é adicionada a
+   essas listas. Quando há classificação válida, o registro inclui o nível,
+   fator e valor de indenização **simulado**.
+3. `save_snapshot` grava `result` na categoria `indenizacoes` e a task retorna
+   esse mesmo objeto ao flow. Falhas no cálculo ou na gravação propagam como
+   erro; os logs podem conter informações da carteira e devem ser revisados
+   antes de compartilhamento.
+
+!!! warning "Data e concorrência"
+    A Automation passa o **início da run**, não o parâmetro `referencia` da
+    coleta. Se uma coleta manual usar data diferente, confira a data usada no
+    processamento. O flow lê o `latest.json` da data, não um ID específico:
+    outra coleta da mesma data, inclusive parcial, pode substituí-lo antes da
+    leitura. Use ambiente isolado e evite coletas simultâneas da mesma data.
+
+### 10.5 Onde os resultados ficam
+
+O Prefect armazena estados, logs e metadados das runs; a persistência de
+negócio do pipeline climático é feita pelo próprio código em
+`prefect/prefect-workers/flows/storage.py`:
+
+```text
+CLIMATE_DATA_DIR/
+├── coletas/AAAA-MM-DD/<run_id>.json
+├── coletas/AAAA-MM-DD/latest.json
+├── indenizacoes/AAAA-MM-DD/<run_id>.json
+└── indenizacoes/AAAA-MM-DD/latest.json
+```
+
+No Compose dos workers, `CLIMATE_DATA_DIR=/opt/prefect/data`, associado ao
+volume compartilhado `climate_data`. Cada gravação usa arquivo temporário e
+substituição atômica para cada destino. O `run_id` no JSON é um UUID gerado
+pelo código de negócio, não necessariamente o ID da flow run do Prefect.
+O snapshot de decisões também guarda `collection_run_id`, que identifica o
+snapshot de coleta usado. Fora do Compose, a raiz padrão é `data`, relativa
+ao diretório de execução, salvo configuração de `CLIMATE_DATA_DIR`.
+
+Consulte [Flows e dados](flows.md) para o resumo das regras e
+[Código e docstrings](codigo.md) para as funções completas.
 
 ## 11. Roteiro de troubleshooting
 

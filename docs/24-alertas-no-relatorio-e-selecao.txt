@@ -1,0 +1,21 @@
+ETAPA 24 - ALERTAS NO PDF E SELECAO CADASTRADA
+
+Objetivo
+Incluir os alertas simulados no relatorio e habilitar o chat e o PDF somente
+para combinacoes de cidade e cultura registradas.
+
+Passos
+1. Reutilizar as regras de classificacao no painel, no agente local e no PDF.
+2. No relatorio, apresentar limites, classificacoes atuais, valor segurado,
+   indenizacao simulada e classificacoes diarias de temperatura e chuva.
+3. Obter os dados de seguro diretamente da base ao gerar o PDF. Enviar apenas
+   o contexto climatico e de produtividade para a analise da Groq.
+4. Desabilitar os controles para selecoes ausentes ou nao cadastradas e
+   verificar novamente a combinacao no servidor antes de executar a acao.
+5. Atualizar a disponibilidade apos o cadastro e aguardar dados climaticos
+   da selecao atual antes de habilitar o PDF.
+
+Verificacoes
+Os testes cobrem selecoes cadastradas e ausentes, chamadas diretas bloqueadas,
+geracao do texto no PDF, temperatura diaria indisponivel e isolamento dos
+dados de seguro no contexto enviado ao agente.

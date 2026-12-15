@@ -1,0 +1,10 @@
+38 - Documentacao detalhada dos testes automatizados
+
+1. A pagina de testes explica pytest, pytest-cov, taskipy, Ruff e Playwright.
+2. Foram incluidos exemplos reais de parametrizacao, fixtures, mocks e erros,
+   alem do codigo completo do script de cobertura e explicacao de suas etapas.
+3. Saidas isoladas de testes, cobertura, lint e formato foram registradas em
+   15/12/2026; a cobertura apresentada nao representa a suite completa.
+4. O relatorio isolado foi gerado em diretorio temporario e aberto no Chromium
+   headless. As tarefas completas de cobertura nao foram executadas.
+5. Nenhum container foi reiniciado para essas verificacoes.

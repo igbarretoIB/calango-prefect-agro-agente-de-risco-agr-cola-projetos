@@ -1,0 +1,26 @@
+ETAPA 18 - DOCUMENTACAO MKDOCS E ROTEIRO OPERACIONAL
+
+Objetivo
+Organizar a documentacao do Calango Agro, do problema e da arquitetura ate
+o uso do painel e a verificacao dos servicos e testes.
+
+Construcao
+1. A pagina inicial apresenta o problema, a solucao e os limites das analises.
+2. As paginas de componentes, bibliotecas e codigo relacionam os modulos
+   Python, suas dependencias e as docstrings geradas por mkdocstrings.
+3. O guia do usuario descreve configuracao, servicos, cadastro de municipios,
+   filtros, mapa, conversa e geracao do relatorio.
+4. O roteiro operacional detalha verificacoes Docker e endpoints, testes
+   automatizados, concorrencia, escala, resiliencia e falhas controladas.
+5. Foram explicitadas as diferencas entre mocks, evidencias historicas e
+   medicoes atuais; o projeto nao afirma capacidade nao medida.
+
+Cuidados
+Testes que escalam ou interrompem servicos devem ocorrer em ambiente isolado
+e autorizado. Uma coleta real pode consultar provedores, gravar snapshots e
+disparar a Automation de indenizacao. Nao compartilhar chaves nem dados
+pessoais em capturas, logs ou documentacao.
+
+Validacao
+O build estrito do MkDocs verifica navegacao e referencias. Consulte o roteiro
+operacional para os comandos e resultados que devem ser verificados no ambiente.

@@ -2,10 +2,22 @@
 
 ## Contexto
 
-A coleta inicial atende 40 apólices em 20 municípios, mas depende de um notebook
-e de uma execução sequencial. A próxima safra deve escalar para 400 municípios.
-Um dado isolado incorreto pode gerar pagamento indevido e decisões contestadas
-precisam ser demonstráveis.
+O painel responde à necessidade de reunir, em uma interface única, clima
+observado e previsto, comparações históricas, municípios e produtividade
+estadual. Ele usa uma base SQLite para os dados importados, uma API para o
+clima e um agente para explicar o contexto selecionado. Os relatórios combinam
+esses dados com uma análise gerada pelo agente.
+
+Esse painel é exploratório: não calcula previsão municipal de produtividade,
+não substitui avaliação profissional e mostra apenas simulações de indenização
+com limites aleatórios, sem constituir decisão contratual.
+
+### Pipeline climático
+
+Consultas por município precisam lidar com falhas de provedores e preservar uma
+trilha auditável. Divergências entre fontes exigem conferência antes de
+classificar o seguro simulado. A capacidade do pipeline não foi certificada
+por teste de carga.
 
 ## Decisões por risco
 
@@ -28,6 +40,7 @@ precisam ser demonstráveis.
   distribuídos em hosts diferentes, substitua-o por armazenamento de objetos ou
   filesystem distribuído.
 - O snapshot diário mais recente é consumido pela Automation. Execuções
-  repetidas ficam preservadas em arquivos separados.
+  repetidas ficam preservadas em arquivos separados, mas execuções simultâneas
+  da mesma data podem alterar qual coleta é lida por `latest.json`.
 - A validação cruzada usa temperatura atual, conforme o requisito, e não
   substitui validação/calibração das estações e produtos meteorológicos.

@@ -1,0 +1,12 @@
+34 - Traces dos caminhos do Calango Agro
+
+1. A configuracao de destino LangSmith foi compartilhada entre os caminhos.
+2. Clima e produtividade e a analise do relatorio mantem os traces LangChain
+   existentes, com contexto, perguntas e respostas quando habilitados.
+3. Seguro simulado e geracao do PDF recebem traces operacionais separados,
+   contendo duracao e falha generica, sem entradas, saidas, dados da apolice,
+   documento ou detalhes originais de excecoes.
+4. Os eventos usam o mesmo agente e ambiente LangSmith configurados. Os
+   calculos de seguro e PDF continuam locais e nao utilizam modelo.
+5. Testes com cliente falso verificam os eventos e a privacidade sem rede;
+   nao comprovam autenticacao nem entrega ao LangSmith.

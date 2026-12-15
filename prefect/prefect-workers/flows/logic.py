@@ -1,8 +1,13 @@
 """Validação da carteira e regras de decisão do seguro paramétrico."""
 
 import csv
+import sqlite3
+from contextlib import closing
+from math import isfinite
 from pathlib import Path
 from typing import Any
+
+from src.risco import classificar_precipitacao, classificar_temperatura, combinar_riscos
 
 
 def municipality_key(name: str) -> str:
@@ -38,9 +43,9 @@ def load_policies(csv_path: Path) -> list[dict[str, Any]]:
         "latitude",
         "longitude",
         "cultura",
-        "limite_chuva_mm",
+        "precipitacao_minima_mm",
+        "temperatura_maxima_c",
         "valor_segurado",
-        "fator",
     }
     with csv_path.open(encoding="utf-8-sig", newline="") as source:
         reader = csv.DictReader(source)
@@ -54,9 +59,9 @@ def load_policies(csv_path: Path) -> list[dict[str, Any]]:
                     "latitude": float(row["latitude"]),
                     "longitude": float(row["longitude"]),
                     "cultura": row["cultura"].strip(),
-                    "limite_chuva_mm": float(row["limite_chuva_mm"]),
+                    "precipitacao_minima_mm": float(row["precipitacao_minima_mm"]),
+                    "temperatura_maxima_c": float(row["temperatura_maxima_c"]),
                     "valor_segurado": float(row["valor_segurado"]),
-                    "fator": float(row["fator"]),
                 }
             except (AttributeError, TypeError, ValueError) as exc:
                 raise ValueError(
@@ -66,13 +71,63 @@ def load_policies(csv_path: Path) -> list[dict[str, Any]]:
                 raise ValueError(
                     f"Apólice ou município ausente em carteira.csv, linha {line_number}."
                 )
-            if policy["limite_chuva_mm"] <= 0 or policy["valor_segurado"] < 0:
+            if (
+                not (0 < policy["precipitacao_minima_mm"] < 15)
+                or not (27 < policy["temperatura_maxima_c"] <= 45)
+                or not (0 <= policy["valor_segurado"] < float("inf"))
+            ):
                 raise ValueError(
                     f"Limite ou valor segurado inválido na linha {line_number}."
                 )
             policies.append(policy)
     if not policies:
         raise ValueError("carteira.csv não contém apólices.")
+    return policies
+
+
+def load_policies_database(database: Path) -> list[dict[str, Any]]:
+    """Le apolices simuladas confirmadas no SQLite compartilhado.
+
+    Args:
+        database: Base de cadastro e seguros.
+
+    Returns:
+        Apolices confirmadas para a coleta climatica.
+
+    Raises:
+        FileNotFoundError: Se a base nao estiver disponivel.
+        ValueError: Se a carteira estiver vazia ou contiver limites invalidos.
+    """
+    if not database.is_file():
+        raise FileNotFoundError("Base de seguros nao encontrada.")
+    with closing(
+        sqlite3.connect(f"{database.resolve().as_uri()}?mode=ro", uri=True)
+    ) as connection:
+        connection.row_factory = sqlite3.Row
+        policies = [
+            dict(row)
+            for row in connection.execute(
+                """SELECT apolice, municipio, uf, latitude, longitude, cultura,
+                          precipitacao_minima_mm, temperatura_maxima_c, valor_segurado
+                   FROM seguros_simulados ORDER BY apolice"""
+            )
+        ]
+    if not policies:
+        raise ValueError("A carteira nao contem apolices.")
+    for policy in policies:
+        if not (
+            policy["apolice"]
+            and policy["municipio"]
+            and policy["cultura"]
+            and 5 <= policy["precipitacao_minima_mm"] <= 10
+            and 30 <= policy["temperatura_maxima_c"] <= 45
+            and 0 <= policy["valor_segurado"] < float("inf")
+            and isfinite(policy["latitude"])
+            and -90 <= policy["latitude"] <= 90
+            and isfinite(policy["longitude"])
+            and -180 <= policy["longitude"] <= 180
+        ):
+            raise ValueError("A carteira contem uma apolice invalida.")
     return policies
 
 
@@ -180,7 +235,7 @@ def decide_policies(
                 {
                     **policy,
                     "motivo": f"Falha na coleta: {failure}",
-                    "chuva_30d_mm": None,
+                    "chuva_prevista_7d_mm": None,
                 }
             )
             continue
@@ -189,7 +244,7 @@ def decide_policies(
                 {
                     **policy,
                     "motivo": "Município ausente no resultado da coleta.",
-                    "chuva_30d_mm": None,
+                    "chuva_prevista_7d_mm": None,
                 }
             )
             continue
@@ -198,36 +253,45 @@ def decide_policies(
                 {
                     **policy,
                     "motivo": "Diferença de temperatura superior a 3 °C entre fontes.",
-                    "chuva_30d_mm": weather["rainfall_last_30d_mm"],
+                    "chuva_prevista_7d_mm": weather["rainfall_next_7d_mm"],
                 }
             )
             continue
 
-        rainfall = weather["rainfall_last_30d_mm"]
-        threshold = policy["limite_chuva_mm"]
-        if rainfall < threshold:
-            indemnities.append(
-                {
-                    **policy,
-                    "chuva_30d_mm": rainfall,
-                    "valor_indenizacao": round(
-                        policy["valor_segurado"] * policy["fator"], 2
-                    ),
-                    "motivo": "Acumulado de chuva abaixo do limite contratado.",
-                }
-            )
-        elif (
-            threshold <= rainfall <= 1.2 * threshold
-            and weather["rainfall_next_7d_mm"] < 5
+        if collection.get("reference_date") and (
+            weather.get("temperature_observed_date") != collection["reference_date"]
         ):
-            alerts.append(
+            manual_checks.append(
                 {
                     **policy,
-                    "chuva_30d_mm": rainfall,
-                    "chuva_prevista_7d_mm": weather["rainfall_next_7d_mm"],
-                    "motivo": "Próximo do gatilho e com previsão inferior a 5 mm.",
+                    "motivo": "Temperatura atual não corresponde à data de referência.",
                 }
             )
+            continue
+
+        try:
+            temperatura = classificar_temperatura(
+                weather["temperature_openmeteo_c"], policy["temperatura_maxima_c"]
+            )
+            precipitacao = classificar_precipitacao(
+                weather["rainfall_next_7d_mm"], policy["precipitacao_minima_mm"]
+            )
+            nivel, fator = combinar_riscos(temperatura, precipitacao)
+        except (KeyError, TypeError, ValueError):
+            manual_checks.append({**policy, "motivo": "Dados climáticos inválidos."})
+            continue
+        registro = {
+            **policy,
+            "nivel": nivel,
+            "fator": fator,
+            "chuva_prevista_7d_mm": weather["rainfall_next_7d_mm"],
+            "valor_indenizacao": round(policy["valor_segurado"] * fator, 2),
+            "motivo": "Simulação baseada na temperatura atual e na chuva prevista.",
+        }
+        if nivel == "Crítico":
+            indemnities.append(registro)
+        elif nivel == "Alerta":
+            alerts.append(registro)
 
     return {
         "indemnities": indemnities,
