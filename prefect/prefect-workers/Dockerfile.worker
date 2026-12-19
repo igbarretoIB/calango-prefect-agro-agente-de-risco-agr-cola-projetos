@@ -14,6 +14,7 @@ COPY prefect/prefect-workers/api/ ./api/
 COPY prefect/prefect-workers/tests/ ./tests/
 COPY prefect/prefect-workers/deploy.py .
 COPY src/risco.py ./src/risco.py
+COPY src/persistencia.py ./src/persistencia.py
 
 # Comando padrão; o Compose o substitui para iniciar a API ou executar deploy.py.
 CMD ["prefect", "worker", "start", "--pool", "encontro-05"]

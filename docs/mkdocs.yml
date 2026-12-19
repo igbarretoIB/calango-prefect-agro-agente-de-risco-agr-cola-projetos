@@ -62,6 +62,8 @@ nav:
   - Prefect:
       - Conceitos e módulos: prefect.md
       - Flows e dados: flows.md
+      - Pipeline integrado cadastro/clima/apólice: pipeline_cadastro_clima_apolice.md
+      - Resumo dos pipelines da plataforma: resumo_pipelines_plataforma.md
       - Guia ilustrado: guia_prefect.md
   - Plataforma Dash:
       - Painel Calango Agro: dashboard.md

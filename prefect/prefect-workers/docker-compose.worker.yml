@@ -45,7 +45,7 @@ services:
     # Todas as réplicas leem e escrevem snapshots no mesmo volume nomeado.
     volumes:
       - climate_data:/opt/prefect/data
-      - ../../data:/opt/prefect/carteira:ro
+      - ../../data:/opt/prefect/carteira
 
   # Aplicação Dash Calango Agro na mesma stack de API, workers e documentação.
   dashboard:

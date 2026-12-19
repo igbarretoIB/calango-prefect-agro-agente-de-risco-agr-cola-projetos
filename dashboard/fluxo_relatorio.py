@@ -1,6 +1,7 @@
 """Fluxo Prefect para produzir relatorios do painel."""
 
 import os
+from datetime import datetime
 from threading import Lock
 from uuid import uuid4
 
@@ -11,6 +12,7 @@ from prefect.cache_policies import NO_CACHE
 from agente.chat import responder
 from agente.rastreamento import rastrear_operacao
 from dashboard.relatorio import gerar_pdf
+from src.persistencia import salvar_relatorio_sqlite
 
 _snapshots: dict[str, tuple[dict, list[go.Figure]]] = {}
 _lock = Lock()
@@ -66,8 +68,28 @@ def gerar_documento(snapshot: dict, analise: str, figuras: list[go.Figure]) -> b
     Returns:
         PDF em memoria.
     """
-    with rastrear_operacao("pdf"):
-        return gerar_pdf(snapshot, analise, figuras)
+    run_id = uuid4().hex
+    created_at = datetime.now().isoformat()
+    try:
+        with rastrear_operacao("pdf"):
+            pdf = gerar_pdf(snapshot, analise, figuras)
+        salvar_relatorio_sqlite(
+            run_id=run_id,
+            created_at=created_at,
+            status="Completed",
+            snapshot=snapshot,
+            pdf_bytes=len(pdf),
+        )
+        return pdf
+    except Exception as exc:
+        salvar_relatorio_sqlite(
+            run_id=run_id,
+            created_at=created_at,
+            status="Failed",
+            snapshot=snapshot,
+            erro=type(exc).__name__,
+        )
+        raise
 
 
 @flow(name="gerar-relatorio-agroclimatico", persist_result=False)

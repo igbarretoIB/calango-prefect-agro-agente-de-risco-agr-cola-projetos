@@ -21,6 +21,7 @@ from flows.logic import (
     unique_municipalities,
 )
 from flows.storage import load_latest_snapshot, save_snapshot
+from src.persistencia import salvar_coleta_sqlite, salvar_decisoes_sqlite
 
 TIME_ZONE = "America/Sao_Paulo"
 SECRET_BLOCK_NAME = "openweathermap-api-key"
@@ -262,6 +263,7 @@ def coletar_dados_climaticos(referencia: str | None = None) -> dict[str, Any]:
         "policies": policies,
     }
     salvar_coleta(collection)
+    salvar_coleta_sqlite(collection)
     failure_ratio = len(failures) / len(municipalities)
     logger.info(
         "Coleta finalizada: %d/%d municípios falharam (%.1f%%).",
@@ -301,6 +303,7 @@ def calcular_decisoes(collection: dict[str, Any]) -> dict[str, Any]:
         "decisions": decisions,
     }
     path = save_snapshot("indenizacoes", collection["reference_date"], result)
+    salvar_decisoes_sqlite(result)
     logger = get_run_logger()
     logger.info("Snapshot de decisões salvo em %s", path)
     logger.info(
