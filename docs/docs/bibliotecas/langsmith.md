@@ -255,3 +255,114 @@ Mudanças nos gráficos ajudam a identificar tendências; abra os traces
 individuais para investigar. Métricas vazias ou um indicador de sucesso não
 comprovam qualidade das respostas nem ausência de problemas fora do período
 ou ambiente selecionado.
+
+## APIs principais e saídas
+
+| API | Para que serve |
+|---|---|
+| `Client(...)` | Configura o cliente que envia traces ao destino autorizado. |
+| `tracing_context(...)` | Ativa/desativa e propaga projeto, agente, tags e cliente no escopo. |
+| `RunTree(...)` | Cria um trace manual para uma operação que não é chamada LangChain. |
+| `run.post()` | Cria o trace remoto. |
+| `run.end(error=...)` | Fecha o intervalo e marca sucesso ou falha. |
+| `run.patch()` | Envia a atualização final do trace. |
+| `@traceable` / `get_tracing_context()` | Utilizados nos testes de integração e contexto. |
+
+O exemplo didático com `tracing_context(enabled=False)` imprime `4` e não
+envia dados. Com tracing ativo, a saída é um trace no destino configurado,
+com tempos e campos enviados pela aplicação; o serviço remoto não corrige nem
+avalia automaticamente a qualidade da resposta. O `RunTree` do projeto está
+encapsulado em `rastrear_operacao`, que evita criar traces quando o recurso
+está desativado.
+
+## Referência ampliada das principais APIs: referência prática por biblioteca
+
+## LangSmith: visão de API
+
+Rastreia, inspecciona e monitora traces de aplicações LangChain.
+
+Rastreamento desativado por padrão no projeto. Tracing registra input/output/tool/erro, que podem conter dados sensíveis. ID e ambiente de agente devem apontar ao mesmo destino.
+
+## Conceitos e ciclo de uso
+
+1. Identifique a classe ou função principal.
+2. Configure parâmetros explícitos e estado mínimo.
+3. Execute em dados locais ou transporte simulado.
+4. Valide o objeto retornado e exceções específicas.
+5. Integre o resultado com callback, fluxo, banco ou arquivo.
+6. Confirme efeitos em sucesso e falha.
+
+ `agente/chat.py` aplica tracing por agente, tags e execução separada de chat/relatório/PDF.
+
+## Funções e classes principais
+
+| Símbolo | Função |
+|---|---|
+| `tracing_context` | Símbolo da API pública; confirmar tipo, parâmetro e exceção na versão instalada. |
+| `Client` | Símbolo da API pública; confirmar tipo, parâmetro e exceção na versão instalada. |
+| `traceable` | Símbolo da API pública; confirmar tipo, parâmetro e exceção na versão instalada. |
+| `RunTree` | Símbolo da API pública; confirmar tipo, parâmetro e exceção na versão instalada. |
+| `RunEvaluator` | Símbolo da API pública; confirmar tipo, parâmetro e exceção na versão instalada. |
+| `get_tracing_context` | Símbolo da API pública; confirmar tipo, parâmetro e exceção na versão instalada. |
+| `project_name` | Símbolo da API pública; confirmar tipo, parâmetro e exceção na versão instalada. |
+| `address` | Símbolo da API pública; confirmar tipo, parâmetro e exceção na versão instalada. |
+| `tags` | Símbolo da API pública; confirmar tipo, parâmetro e exceção na versão instalada. |
+| `metadata` | Símbolo da API pública; confirmar tipo, parâmetro e exceção na versão instalada. |
+| `post` | Símbolo da API pública; confirmar tipo, parâmetro e exceção na versão instalada. |
+| `patch` | Símbolo da API pública; confirmar tipo, parâmetro e exceção na versão instalada. |
+| `end` | Símbolo da API pública; confirmar tipo, parâmetro e exceção na versão instalada. |
+| `list_runs` | Símbolo da API pública; confirmar tipo, parâmetro e exceção na versão instalada. |
+
+## Exemplo completo
+
+```python
+from langsmith import tracing_context
+with tracing_context(enabled=False):
+ value=2+2
+print(value)
+
+```
+
+Saída esperada:
+
+```text
+4
+```
+
+## Composição recomendada
+
+- Instancie o objeto principal antes de chamar operações dependentes.
+- Use parâmetros explícitos e tipos válidos.
+- Para rede, configure timeout e exceções específicas.
+- Para arquivos, feche recursos em `finally` ou gerenciadores de contexto.
+- Para dados externos, valide o schema mesmo com status HTTP positivo.
+- Para dados sensíveis, evite logar credenciais, payload integral ou segredo.
+
+## Erros comuns e diagnóstico
+
+| Sintoma | Causa provável | Verificação |
+|---|---|---|
+| Objeto vazio ou `None` | Falha de configuração, arquivo, CRS ou entrada ausente | Validar entrada antes da chamada |
+| Exceção de conexão | Serviço/host/navegador indisponível | Configurar timeout e transporte local |
+| Resultado incompatível | Mudança de versão ou schema externo | Conferir lockfile e contrato |
+| Erro ocorre sem efeito visível | Callback ou processo não propagou estado | Registrar fase e limpar estado antigo |
+| Resultado parecer correto mas não ser válido | Cobertura não prova semântica nem precisão | Executar assertion e teste de limite |
+
+## Versão instalada
+
+```python
+from importlib.metadata import version
+
+print(version("langsmith"))
+```
+
+Compare o resultado com `pyproject.toml`, `uv.lock`, `docs/requirements.txt`
+e o ambiente Docker. Releases diferentes podem alterar nomes, assinaturas,
+comportamento de JSON, mensagens de exceção e requisitos de sistema.
+
+## Documentação oficial
+
+Use o nome da biblioteca, sua versão instalada e a API específica do exemplo:
+consulte o manual oficial na documentação publicada pelo autor do pacote.
+Nesta página, os exemplos foram escritos para o uso real do Calango Agro,
+sem afirmar que a versão oficial ou uma assinatura externa foi copiada.

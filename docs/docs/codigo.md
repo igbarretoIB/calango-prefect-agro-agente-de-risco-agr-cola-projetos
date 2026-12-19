@@ -2,14 +2,27 @@
 
 Esta referência é gerada pelo plugin **mkdocstrings** a partir dos módulos
 Python copiados para a imagem de documentação. As descrições vêm das
-docstrings Google presentes no código; `show_source` também disponibiliza a
-implementação de cada membro incluído.
+docstrings no formato Google presentes no código. Nelas, `Args` descreve
+parâmetros, `Returns` descreve resultados e `Raises` registra falhas
+esperadas. `show_source` também disponibiliza a implementação de cada membro
+incluído. Comentários de implementação não são extraídos automaticamente;
+as regras e limitações importantes são resumidas nas seções desta página e
+em [Scripts Python](scripts_python.md).
 
 Use esta página para relacionar regras documentadas com a implementação. A
 suíte de testes, comandos e resultados observados está em
 [Testes](testes.md) e [Evidências](evidencias.md).
 Para uma visão por arquivo, com entradas, saídas e efeitos, consulte
 [Scripts Python](scripts_python.md).
+
+## Módulos Dash e PDF {#modulos-dash-pdf}
+
+Use estes atalhos quando quiser ir direto ao código que constrói o painel ou
+gera o relatório:
+
+- [Interface, componentes e callbacks: `dashboard.app`](#modulo-dashboard-app).
+- [Orquestração do relatório: `dashboard.fluxo_relatorio`](#modulo-dashboard-fluxo-relatorio).
+- [HTML e impressão do PDF: `dashboard.relatorio`](#modulo-dashboard-relatorio).
 
 ## Base analítica e cadastro
 
@@ -74,12 +87,22 @@ Os callbacks de cadastro, seleção, consulta, mapa, conversa e relatório são
 definidos dentro de `criar_app`. Eles validam a seleção antes de usar o
 contexto. As funções de visualização são compartilhadas com o relatório.
 
+### `dashboard.servicos`: API e contexto climático {#modulo-dashboard-servicos}
+
 ::: dashboard.servicos
     options:
       members:
         - consultar_clima
         - montar_contexto
         - desvio
+
+### `dashboard.app`: interface Dash e visualizações {#modulo-dashboard-app}
+
+O módulo contém a criação do layout, os callbacks, os cartões de previsão,
+os alertas simulados, o mapa e os gráficos. Os callbacks são funções locais
+de `criar_app`; a lista de funções documentadas abaixo cobre os helpers
+reutilizáveis. Para a explicação de cada callback, consulte
+[Painel Calango Agro](dashboard.md).
 
 ::: dashboard.app
     options:
@@ -105,10 +128,28 @@ contexto. As funções de visualização são compartilhadas com o relatório.
 `responder` recebe apenas o contexto selecionado; o fluxo do relatório é
 distinto dos flows de apólices descritos adiante.
 
+### `agente.chat`: agente de respostas
+
 ::: agente.chat
     options:
       members:
         - responder
+        - ConfiguracaoLangSmithError
+
+### Destino e traces operacionais
+
+O módulo valida o destino LangSmith a partir das variáveis de ambiente.
+O context manager `rastrear_operacao` envolve somente os cálculos locais de
+seguro e PDF; o agente conversacional cria traces LangChain próprios. Em caso
+de falha local, o trace operacional informa uma falha genérica e preserva a
+exceção original na aplicação.
+
+::: agente.rastreamento
+    options:
+      members:
+        - ConfiguracaoLangSmithError
+        - configurar_destino
+        - rastrear_operacao
 
 ::: agente.seguro
     options:
@@ -122,6 +163,12 @@ distinto dos flows de apólices descritos adiante.
         - fluxo_cadastro
         - executar_cadastro
 
+### `dashboard.fluxo_relatorio`: orquestração do PDF {#modulo-dashboard-fluxo-relatorio}
+
+Recupera o recorte temporário, solicita a análise ao agente e delega a
+renderização do arquivo à task de PDF. Veja também
+[Geração detalhada do relatório PDF](relatorio_pdf.md).
+
 ::: dashboard.fluxo_relatorio
     options:
       members:
@@ -130,6 +177,11 @@ distinto dos flows de apólices descritos adiante.
         - gerar_documento
         - fluxo_relatorio
         - executar_fluxo
+
+### `dashboard.relatorio`: montagem do HTML e do PDF {#modulo-dashboard-relatorio}
+
+Este é o módulo que produz as tabelas, converte a análise Markdown, incorpora
+as figuras Plotly e imprime o HTML com Chromium/Playwright.
 
 ::: dashboard.relatorio
     options:
@@ -153,6 +205,7 @@ falhas da integração Open-Meteo.
         - DailyRain
         - WeatherSummary
         - _finite_number
+        - _weather_code
         - health
         - get_weather
 
@@ -254,6 +307,28 @@ mostra métodos de preparação, funções de teste, fixtures e asserts.
         - SnapshotStorageTests
 
 ## PDF e ferramentas de documentação
+
+### Cobertura de testes
+
+O script executa pytest primeiro, retorna seu código de falha e só abre o
+relatório HTML se a execução tiver sucesso. `--headless` fecha o Chromium
+após carregar o relatório; sem a opção, aguarda o fechamento da janela.
+
+::: scripts.coverage_report
+    options:
+      members:
+        - main
+
+### Diagnóstico local do LangSmith
+
+O diagnóstico apresenta os nomes e o estado das variáveis sem exibir a chave
+de API. Ele verifica o endereço de agente e identifica destinos de projeto
+conflitantes sem criar um cliente ou enviar uma requisição.
+
+::: scripts.diagnostico_langsmith
+    options:
+      members:
+        - diagnosticar
 
 ### Gerador de relatório PDF
 

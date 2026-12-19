@@ -139,6 +139,7 @@ COPY prefect/prefect-workers/tests/ ./prefect/prefect-workers/tests/
 COPY prefect/prefect-workers/deploy.py ./prefect/prefect-workers/deploy.py
 COPY pdf/ ./pdf/
 COPY src/ ./src/
+COPY scripts/ ./scripts/
 COPY dashboard/ ./dashboard/
 COPY agente/ ./agente/
 COPY docs/app.py ./docs/app.py

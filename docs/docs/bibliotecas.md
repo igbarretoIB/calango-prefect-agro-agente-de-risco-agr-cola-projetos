@@ -10,8 +10,55 @@ As páginas individuais abaixo cobrem dependências diretas dos manifestos,
 bibliotecas externas importadas diretamente mesmo quando transitivas e
 `sqlite3`. Outros módulos da biblioteca padrão são citados onde utilizados;
 dependências transitivas não importadas diretamente não recebem página própria.
+Para um índice reunindo chamadas, classes e exemplos de uso no repositório,
+consulte diretamente os guias individuais abaixo. Cada arquivo de biblioteca
+documenta seus recursos principais, APIs, exemplos de código e os resultados
+esperados, indicando quando uma saída depende de rede, dados locais ou
+provedor externo.
 Os exemplos são didáticos e os trechos de código do projeto são identificados
 separadamente; alguns requerem serviços, navegador ou rede.
+
+### Como ler os guias
+
+Cada guia apresenta o papel da biblioteca no sistema, seus recursos
+relevantes, um exemplo didático e um trecho de código efetivamente usado pela
+aplicação, pelos testes, pelos fluxos ou pela configuração de documentação.
+O texto junto ao trecho identifica o arquivo de origem, explica as chamadas e
+parâmetros importantes e indica a finalidade daquela integração.
+Os blocos identificados como trechos podem omitir imports, variáveis já
+preparadas ou partes de uma função; não os execute isoladamente sem conferir
+o módulo indicado.
+Os exemplos são escritos para este projeto e não substituem o manual oficial:
+servem para entender os padrões utilizados aqui, com avisos quando há acesso à
+rede, execução de serviços ou efeitos sobre arquivos. Consulte o manifesto
+correspondente para confirmar se a biblioteca pertence à aplicação, ao
+desenvolvimento, ao worker ou exclusivamente ao site de documentação.
+
+Os guias de Pandas e SQLAlchemy são mantidos como referência do antigo
+dashboard auxiliar e não fazem parte da navegação do site nem do caminho ativo
+do painel Calango.
+
+Para referência de código focada nos módulos principais, consulte
+[Módulo Dash `dashboard.app`](modulo_dash.md) e
+[Construção HTML e PDF](construcao_pdf.md). Os guias resumem as APIs
+necessárias ao projeto e apontam para os manuais oficiais; não reproduzem o
+conteúdo integral de documentação de terceiros.
+
+## Cobertura dos guias individuais
+
+Cada item em **Bibliotecas** possui uma página própria com:
+
+- identificação da biblioteca e da versão ou faixa de versão do manifesto;
+- papel da biblioteca no aplicativo, worker, testes ou documentação;
+- objetos/classes/funções principais;
+- parâmetros, retorno, estado e exceções relevantes;
+- exemplos completos ou pequenos trechos executáveis;
+- saídas estruturais ou efeitos visíveis no terminal, HTML, navegador ou PDF;
+- limites: serviços externos, credenciais, acesso de rede e dados fictícios;
+- relação entre a API oficial e o trecho real utilizado no repositório.
+
+Exemplos remotos são claramente separados de testes locais. Uma chamada
+marcada como externa não é executada durante o build da documentação.
 
 ### Guias individuais
 

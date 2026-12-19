@@ -690,6 +690,10 @@ mapa e PDF. A saída são bytes devolvidos ao flow e enviados ao navegador pelo
 callback. Falhas de renderização, carregamento do mapa ou navegador são
 propagadas; não há PDF substituto de sucesso.
 
+Para a descrição detalhada de como o contexto do Dash chega ao agente e como
+o HTML, as tabelas e as figuras são impressos, consulte
+[Geração do relatório PDF](relatorio_pdf.md).
+
 ### 10.3 Coleta climática por município
 
 **Origem da chamada:** `deploy.py` registra `coleta-climatica-diaria` no work

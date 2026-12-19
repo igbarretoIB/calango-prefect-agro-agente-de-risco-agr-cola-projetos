@@ -191,7 +191,7 @@ volumes:
 6. `container_name` fixa nomes e pode causar conflito entre projetos ou impedir
    réplicas do mesmo serviço. O volume mantém dados após `down` sem `-v`.
 
-## 3. Workers, API Open-Meteo e documentação
+## 3. Workers, API Open-Meteo, painel Dash e documentação
 
 Arquivo: `prefect/prefect-workers/docker-compose.worker.yml`.
 
@@ -239,6 +239,42 @@ services:
       - climate_data:/opt/prefect/data
       - ../../data:/opt/prefect/carteira:ro
 
+  dashboard:
+    image: calango-agro-dashboard:local
+    build:
+      context: ../..
+      dockerfile: dashboard/Dockerfile
+      target: dashboard
+    depends_on:
+      openmeteo-api:
+        condition: service_healthy
+    environment:
+      DASH_HOST: "0.0.0.0"
+      DASH_PORT: "8050"
+      CALANGO_DB: "/app/data/calango.sqlite3"
+      OPENMETEO_API_URL: "http://openmeteo-api:8000"
+      PREFECT_API_URL: ${PREFECT_API_URL:-http://host.docker.internal:4200/api}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-}
+    ports:
+      - "127.0.0.1:8052:8050"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ../../data:/app/data
+      - ../../carteira.csv:/app/carteira.csv:ro
+    healthcheck:
+      test:
+        - CMD
+        - /app/.venv/bin/python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8050/', timeout=5)"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    restart: unless-stopped
+
   docs:
     build:
       context: ../..
@@ -271,6 +307,13 @@ volumes:
 6. `docs` não tem healthcheck definido: `running` significa que o processo
    está ativo, não que todas as páginas carregaram. Sua porta fica em
    `127.0.0.1:8001`.
+7. `dashboard` usa a etapa `dashboard` do Dockerfile multistage. O container
+   aguarda `openmeteo-api`, monta `../../data` em `/app/data`, monta
+   `../../carteira.csv` em `/app/carteira.csv` e publica a porta `8050`
+   somente no loopback do host. A aplicação recebe `DASH_HOST=0.0.0.0` para
+   aceitar conexões na rede interna do container e `CALANGO_DB` para localizar
+   a base SQLite montada. As chaves Groq/LangSmith vêm do ambiente do Compose
+   e não são copiadas para a imagem.
 
 ## Validação sem expor configurações
 

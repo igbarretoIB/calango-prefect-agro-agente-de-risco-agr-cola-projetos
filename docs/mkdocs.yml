@@ -53,6 +53,7 @@ nav:
   - Início:
       - Apresentação: index.md
       - Bibliotecas e ferramentas: bibliotecas.md
+      - Módulos Dash e PDF: modulos_dash_pdf.md
       - Componentes e fluxo de dados: componentes.md
       - Bases climáticas e IBGE: bases_de_dados.md
       - Problema e decisões: solucao_problema.md
@@ -62,6 +63,12 @@ nav:
       - Conceitos e módulos: prefect.md
       - Flows e dados: flows.md
       - Guia ilustrado: guia_prefect.md
+  - Plataforma Dash:
+      - Painel Calango Agro: dashboard.md
+      - Módulo Dash dashboard.app: modulo_dash.md
+  - Relatórios PDF:
+      - Relatório agroclimático: relatorio_pdf.md
+      - Construção HTML e PDF: construcao_pdf.md
   - Bibliotecas:
       - Índice: bibliotecas.md
       - Interface e gráficos:
@@ -107,6 +114,7 @@ nav:
           - MkDocs GLightbox: bibliotecas/mkdocs-glightbox.md
           - mkdocstrings: bibliotecas/mkdocstrings.md
           - PyMdown Extensions: bibliotecas/pymdown-extensions.md
+          - JavaScript dos diagramas Mermaid: javascript_mermaid.md
   - Docker e Docker Compose:
       - Conceitos e comandos: docker.md
       - Dockerfiles comentados: dockerfiles_comentados.md

@@ -47,6 +47,50 @@ services:
       - climate_data:/opt/prefect/data
       - ../../data:/opt/prefect/carteira:ro
 
+  # Aplicação Dash Calango Agro na mesma stack de API, workers e documentação.
+  dashboard:
+    image: calango-agro-dashboard:local
+    build:
+      context: ../..
+      dockerfile: dashboard/Dockerfile
+      target: dashboard
+    depends_on:
+      openmeteo-api:
+        condition: service_healthy
+    environment:
+      DASH_HOST: "0.0.0.0"
+      DASH_PORT: "8050"
+      CALANGO_DB: "/app/data/calango.sqlite3"
+      OPENMETEO_API_URL: "http://openmeteo-api:8000"
+      PREFECT_API_URL: ${PREFECT_API_URL:-http://host.docker.internal:4200/api}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_API: ${GROQ_API:-}
+      GROQ_MODEL: ${GROQ_MODEL:-}
+      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+      LANGSMITH_API: ${LANGSMITH_API:-}
+      LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-https://api.smith.langchain.com}
+      LANGSMITH_AGENT_ID: ${LANGSMITH_AGENT_ID:-calango-agro}
+      LANGSMITH_AGENT_ENVIRONMENT: ${LANGSMITH_AGENT_ENVIRONMENT:-local}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8052:8050"
+    volumes:
+      - ../../data:/app/data
+      - ../../carteira.csv:/app/carteira.csv:ro
+    healthcheck:
+      test:
+        - CMD
+        - /app/.venv/bin/python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8050/', timeout=5)"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    restart: unless-stopped
+
   # Site de documentação MkDocs, separado do processo de execução dos flows.
   docs:
     build:

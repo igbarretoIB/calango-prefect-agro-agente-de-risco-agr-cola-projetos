@@ -1,8 +1,0 @@
-Etapa 27 - Identidade visual da documentacao
-
-1. A paleta, a tipografia e os paineis da documentacao foram alinhados
-   ao painel Calango Agro: fundos claros, verde, bordas suaves e cantos
-   arredondados.
-2. A navegacao e os estados de foco do MkDocs foram mantidos, preservando
-   os destaques proprios para avisos e erros.
-3. O estilo da aplicacao e o conteudo da documentacao nao foram alterados.

@@ -183,6 +183,19 @@ não há dados; não chama a função de seguro com uma apólice inexistente.
 Veja [Seguro simulado](seguros_simulados.md) e
 [Componentes](componentes.md#conversa-com-o-agente).
 
+### `agente/rastreamento.py` — destino e traces locais
+
+| Função | Entradas | Saída e efeitos |
+|---|---|---|
+| `configurar_destino` | Variáveis de tracing, chave, agente, ambiente e projeto. | `(ativo, projeto, endereço)`; valida opções e constrói o endereço de agente quando habilitado. |
+| `rastrear_operacao` | Origem `seguro` ou `pdf` e entradas explicitamente fornecidas. | Context manager de `RunTree`, ou `None` se desativado; envia execução, resultado e falha genérica ao LangSmith. |
+
+O trace do seguro recebe pergunta e histórico como entradas e a resposta como
+saída. O trace do PDF é somente operacional: não inclui snapshot, análise,
+gráficos ou bytes do documento. A configuração inválida falha explicitamente;
+com tracing desligado, a operação continua sem criar cliente LangSmith.
+Consulte [destinos e conteúdo dos traces](bibliotecas/langsmith.md#traces-dos-tres-caminhos).
+
 ### `dashboard/fluxo_relatorio.py` — orquestração do relatório
 
 | Função | Entradas | Saída e efeitos |

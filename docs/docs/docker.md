@@ -55,6 +55,12 @@ para a imagem; veja [Dockerfiles comentados](dockerfiles_comentados.md).
 O painel instala dependências Python e Chromium para gerar PDFs; a API instala
 apenas as dependências do worker necessárias ao serviço.
 
+O Compose unificado dos workers adiciona o serviço `dashboard`. Ele usa
+`target: dashboard`, aguarda a saúde da API Open-Meteo e publica a aplicação
+em `127.0.0.1:8052`. O banco `data/calango.sqlite3` é montado em
+`/app/data/calango.sqlite3`, e `carteira.csv` é montado como somente leitura
+quando existe no host.
+
 ### Dockerfile da documentação
 
 O arquivo `docs/Dockerfile` usa `python:3.12-slim`, instala as dependências de
@@ -70,6 +76,13 @@ Python, o site gerado e os dados persistidos. Isso reduz o contexto enviado ao
 Docker e evita incluir credenciais locais na imagem. A chave OpenWeatherMap
 deve continuar somente no Secret Block do Prefect; não a coloque no Dockerfile,
 na imagem ou em arquivos versionados.
+Arquivos temporários do Office como `~$arquivo.pptx` e apresentações `.pptx`
+não são necessários às imagens e também são excluídos do contexto.
+
+O requisito de documentação fixa `mkdocs-material==9.5.18` e
+`pymdown-extensions>=10.16,<11`, combinação compatível nesta imagem. A versão
+deve ser atualizada em conjunto; não misture PyMdown 11 com MkDocs Material
+9.5 sem ajustar também o tema e testar o build estrito.
 
 Os três Dockerfiles e o `.dockerignore` são apresentados e comentados em
 [Dockerfiles comentados](dockerfiles_comentados.md). Para o código completo
@@ -88,7 +101,7 @@ Este repositório mantém três Compose separados:
 | Arquivo | Responsabilidade |
 |---|---|
 | `prefect/prefect-scheduler/docker-compose.scheduler.yml` | PostgreSQL, Prefect Server/API/UI e tentativa de inicialização do work pool. |
-| `prefect/prefect-workers/docker-compose.worker.yml` | API Open-Meteo, réplicas dos workers, site MkDocs e volume dos snapshots. |
+| `prefect/prefect-workers/docker-compose.worker.yml` | API Open-Meteo, painel Dash, réplicas dos workers, site MkDocs e volume dos snapshots. |
 | `docker-compose.risco.yml` | Painel agroclimático e sua própria API meteorológica, isolados dos outros projetos. |
 
 Essa separação permite escalar ou reiniciar os workers sem recriar o banco de
@@ -159,6 +172,9 @@ para interpolar as variáveis da conexão e o serviço PostgreSQL o recebe por
 - **`prefect-worker`**: inicia o comando padrão da imagem e conecta ao Prefect
   Server e à API usando as URLs definidas no serviço. `depends_on` aguarda a API
   ficar saudável antes de iniciar cada worker.
+- **`dashboard`**: constrói a etapa `dashboard` de `dashboard/Dockerfile`, aguarda
+  `openmeteo-api`, publica `127.0.0.1:8050` e monta o SQLite/carteira em
+  `/app/data` e `/app/carteira.csv`.
 - **`docs`**: constrói a imagem de MkDocs e publica `127.0.0.1:8001` para a
   porta interna `8000`.
 - **`climate_data`**: volume nomeado montado em `/opt/prefect/data` em cada
@@ -205,13 +221,32 @@ autorizado, após preparar e validar a base de seguros compartilhada.
 
 ```powershell
 docker compose -f prefect\prefect-scheduler\docker-compose.scheduler.yml up -d
-docker compose -f prefect\prefect-workers\docker-compose.worker.yml up -d --scale prefect-worker=3
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml up -d --build --scale prefect-worker=3
 ```
 
 `up` cria e inicia os serviços; `-d` mantém os containers em segundo plano.
 `--scale prefect-worker=3` cria três réplicas do serviço worker. O serviço não
 define `container_name`, portanto pode ser replicado. A escala é manual e não
 ajusta automaticamente com base em métricas.
+
+Essa inicialização inclui o painel Dash no mesmo projeto Compose. Acesse
+[http://127.0.0.1:8052](http://127.0.0.1:8052) depois que o healthcheck do
+serviço `dashboard` estiver saudável.
+
+### Iniciar apenas o painel Dash
+
+Após a API deste Compose estar disponível:
+
+```powershell
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml up -d --build dashboard
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml ps dashboard
+```
+
+Para iniciar sem recriar a imagem:
+
+```powershell
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml up -d dashboard
+```
 
 ### Iniciar somente a documentação
 

@@ -2,10 +2,10 @@
 
 import os
 
-from langsmith import agent_address
+from langsmith import AgentAddress, agent_address
 
 
-def diagnosticar():
+def diagnosticar() -> AgentAddress | None:
     """Exibe a configuracao sem revelar a chave e identifica conflitos.
 
     Returns:

@@ -22,7 +22,7 @@ Nordeste, Centro-Oeste, Sudeste ou Sul, nem dados de rendimento por município.
 
 ## 2. Climatologia municipal: origem e geração
 
-O CSV foi disponibilizado já processado pelo projeto **GeoBrasil Inteligente**.
+O CSV foi disponibilizado já processado pelo projeto **GeoBrasil Inteligente** <https://github.com/andr3nf/clima_municipios_brasileiros?utm_source=chatgpt.com>.
 O `README.md` que acompanha esse arquivo descreve sua metodologia; o presente
 repositório contém o CSV e esse documento, mas não contém o pipeline
 geoespacial, os NetCDF originais ou os arquivos da malha usados na geração.

@@ -119,3 +119,90 @@ body {
     padding: 1rem;
   }
 }
+
+.calango-mermaid-interactive {
+  position: relative;
+  margin: 1rem 0;
+  border: 1px solid #dce8df;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(6, 21, 13, .06);
+  overflow: hidden;
+}
+
+.calango-mermaid-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid #dce8df;
+  background: #f6faf6;
+}
+
+.calango-mermaid-toolbar button,
+.calango-mermaid-selector {
+  min-height: 2.25rem;
+  border: 1px solid #bfd1c4;
+  border-radius: 8px;
+  color: #09291a;
+  background: #ffffff;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-weight: 600;
+}
+
+.calango-mermaid-toolbar button {
+  min-width: 2.25rem;
+  padding: 0.25rem 0.6rem;
+  cursor: pointer;
+}
+
+.calango-mermaid-toolbar button:hover,
+.calango-mermaid-toolbar button:focus-visible {
+  border-color: #08752a;
+  background: #eef9ed;
+}
+
+.calango-mermaid-toolbar button:focus-visible,
+.calango-mermaid-selector:focus-visible {
+  outline: 3px solid #a3d92e;
+  outline-offset: 2px;
+}
+
+.calango-mermaid-selector {
+  max-width: 22rem;
+  flex: 1 1 auto;
+  padding: 0.25rem 2.25rem 0.25rem 0.65rem;
+}
+
+.calango-mermaid-interactive > svg {
+  width: 100%;
+  max-height: 620px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  background: #ffffff;
+}
+
+.calango-mermaid-interactive > svg:active {
+  cursor: grabbing;
+}
+
+.calango-mermaid-selected rect,
+.calango-mermaid-selected polygon,
+.calango-mermaid-selected path,
+.calango-mermaid-selected circle {
+  stroke: #08752a !important;
+  stroke-width: 3px !important;
+  filter: drop-shadow(0 0 5px rgba(163, 217, 46, .8));
+}
+
+@media (max-width: 600px) {
+  .calango-mermaid-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .calango-mermaid-selector {
+    max-width: none;
+    width: 100%;
+  }
+}

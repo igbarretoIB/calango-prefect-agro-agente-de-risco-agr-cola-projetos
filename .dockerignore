@@ -12,6 +12,8 @@ site
 data
 carteira.csv
 .venv
+*.pptx
+~$*
 .pytest_cache
 .ruff_cache
 .coverage
