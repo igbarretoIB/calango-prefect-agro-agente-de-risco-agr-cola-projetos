@@ -348,3 +348,23 @@ Chatbot
   -> execução direta no Dash
   -> não usa Flow ou Task Prefect
 ```
+
+## Evidência da integração sob demanda
+
+Uma execução controlada confirmou a sequência real no Prefect:
+
+```text
+cadastrar-cidade-e-seguro
+  -> registrar-cidade-e-seguro: Completed
+  -> acionar-coleta-pos-cadastro: Completed
+
+coletar-dados-climaticos
+  -> 24 municípios consultados
+  -> 0 falhas
+  -> Completed
+
+processar-indenizacoes
+  -> Automation acionada
+  -> Completed
+  -> decisões gravadas no SQLite
+```

@@ -234,3 +234,47 @@ e culturas e consulta novamente a API climática para o painel.
 
 O fluxo não grava o desenho do layout no SQLite; registra apenas dados
 operacionais e o contexto necessário à plataforma.
+
+## Verificação observada em 21/12/2026
+
+Uma execução controlada foi realizada pela cidade já cadastrada
+`3500204 - Adolfo/SP`.
+
+### Runs confirmadas
+
+| Run | Flow | Estado |
+|---|---|---|
+| `annoying-crane` | `cadastrar-cidade-e-seguro` | Completed |
+| `honored-mandrill` | `coletar-dados-climaticos` | Completed |
+| `incredible-hamster` | `processar-indenizacoes` | Completed |
+
+### Tasks do cadastro
+
+| Task | Estado |
+|---|---|
+| `registrar-cidade-e-seguro` | Completed |
+| `acionar-coleta-pos-cadastro` | Completed |
+
+### Persistência confirmada
+
+A coleta mais recente registrou:
+
+```text
+24 municípios
+0 falhas
+estado: Completed
+```
+
+O SQLite compartilhou a coleta e as decisões:
+
+| Tabela | Evidência |
+|---|---|
+| `coleta_execucoes` | A coleta recebeu run, data, contagens e estado. |
+| `coleta_falhas` | Nenhuma falha na execução controlada. |
+| `clima_observado` | Dados climáticos persistidos por município. |
+| `apolice_decisoes` | Decisões ligadas ao `collection_run_id` da coleta. |
+
+A causa anterior de falha do OpenWeatherMap — HTTP 401 — foi tratada como
+indisponibilidade de fonte secundária. A coleta permanece válida pelo
+Open-Meteo e o município fica marcado para revisão manual quando não houver
+comparação entre as duas fontes.

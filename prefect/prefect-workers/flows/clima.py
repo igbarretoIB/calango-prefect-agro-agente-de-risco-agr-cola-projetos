@@ -157,17 +157,40 @@ def capturar_municipio(
         raise RuntimeError("API Open-Meteo retornou JSON inválido.") from None
 
     api_key = Secret.load(SECRET_BLOCK_NAME).get()
-    if not api_key:
-        raise RuntimeError("O Secret Block OpenWeatherMap está vazio.")
+    temperature_openweather: float | None = None
+    suspicious = False
+    difference: float | None = None
     temperature_meteo = _finite_temperature(
         meteo.get("temperature_current_c"), "Open-Meteo"
     )
-    temperature_openweather = _fetch_openweather_temperature(
-        municipality["latitude"],
-        municipality["longitude"],
-        api_key,
-    )
-    suspicious = temperature_is_suspicious(temperature_meteo, temperature_openweather)
+    if api_key:
+        try:
+            temperature_openweather = _fetch_openweather_temperature(
+                municipality["latitude"],
+                municipality["longitude"],
+                api_key,
+            )
+            difference = round(
+                abs(temperature_meteo - temperature_openweather),
+                2,
+            )
+            suspicious = temperature_is_suspicious(
+                temperature_meteo,
+                temperature_openweather,
+            )
+        except RuntimeError as exc:
+            suspicious = True
+            logger.warning(
+                "%s: comparação OpenWeatherMap indisponível: %s",
+                name,
+                exc,
+            )
+    else:
+        suspicious = True
+        logger.warning(
+            "%s: Secret Block OpenWeatherMap vazio; usando apenas Open-Meteo.",
+            name,
+        )
     result = {
         "municipio": name,
         "temperature_openmeteo_c": temperature_meteo,
@@ -175,9 +198,7 @@ def capturar_municipio(
         .date()
         .isoformat(),
         "temperature_openweathermap_c": temperature_openweather,
-        "temperature_difference_c": round(
-            abs(temperature_meteo - temperature_openweather), 2
-        ),
+        "temperature_difference_c": difference,
         "suspeito": suspicious,
         "rainfall_last_30d_mm": meteo["rainfall_last_30d_mm"],
         "rainfall_next_7d_mm": meteo["rainfall_next_7d_mm"],

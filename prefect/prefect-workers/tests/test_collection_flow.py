@@ -39,6 +39,7 @@ class CollectionFlowTests(unittest.TestCase):
     """Verifica persistência parcial e limite de falhas da coleta."""
 
     @patch("flows.clima.salvar_coleta")
+    @patch("flows.clima.salvar_coleta_sqlite")
     @patch("flows.clima.capturar_municipio.submit")
     @patch("flows.clima.unique_municipalities")
     @patch("flows.clima.load_policies", return_value=[{"apolice": "A"}] * 5)
@@ -47,6 +48,7 @@ class CollectionFlowTests(unittest.TestCase):
         _load_policies: Mock,
         unique: Mock,
         submit: Mock,
+        save_sqlite: Mock,
         save: Mock,
     ) -> None:
         """Permite concluir quando exatamente 20% das consultas falham.
@@ -55,6 +57,7 @@ class CollectionFlowTests(unittest.TestCase):
             _load_policies: Mock da leitura da carteira, injetado pelo patch.
             unique: Mock da deduplicação de municípios.
             submit: Mock que fornece os futures das tasks submetidas.
+            save_sqlite: Mock da persistência SQLite.
             save: Mock da persistência da coleta.
         """
         municipalities = [municipality(f"City {index}") for index in range(5)]
@@ -75,8 +78,10 @@ class CollectionFlowTests(unittest.TestCase):
         self.assertEqual(result["total_municipalities"], 5)
         self.assertEqual(len(result["municipalities"]), 4)
         save.assert_called_once()
+        save_sqlite.assert_called_once()
 
     @patch("flows.clima.salvar_coleta")
+    @patch("flows.clima.salvar_coleta_sqlite")
     @patch("flows.clima.capturar_municipio.submit")
     @patch("flows.clima.unique_municipalities")
     @patch("flows.clima.load_policies", return_value=[{"apolice": "A"}] * 5)
@@ -85,6 +90,7 @@ class CollectionFlowTests(unittest.TestCase):
         _load_policies: Mock,
         unique: Mock,
         submit: Mock,
+        save_sqlite: Mock,
         save: Mock,
     ) -> None:
         """Persiste resultados parciais e falha acima do limite de 20%.
@@ -93,6 +99,7 @@ class CollectionFlowTests(unittest.TestCase):
             _load_policies: Mock da leitura da carteira, injetado pelo patch.
             unique: Mock da deduplicação de municípios.
             submit: Mock que fornece os futures das tasks submetidas.
+            save_sqlite: Mock da persistência SQLite.
             save: Mock da persistência da coleta.
         """
         municipalities = [municipality(f"City {index}") for index in range(5)]
@@ -111,6 +118,7 @@ class CollectionFlowTests(unittest.TestCase):
             coletar_dados_climaticos("2026-12-13")
 
         save.assert_called_once()
+        save_sqlite.assert_called_once()
         persisted = save.call_args.args[0]
         self.assertEqual(persisted["failed_count"], 2)
         self.assertEqual(len(persisted["municipalities"]), 3)

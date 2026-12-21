@@ -1,6 +1,7 @@
 """Fluxo Prefect para cadastro municipal e seguros climaticos simulados."""
 
 import os
+import logging
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -56,7 +57,13 @@ def acionar_coleta_pos_cadastro(database: str) -> dict[str, str]:
     Raises:
         RuntimeError: Se a coleta não terminar como Completed.
     """
+    logger = logging.getLogger(__name__)
     reference = datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat()
+    logger.info(
+        "Cadastro concluído no banco %s; acionando coleta %s.",
+        database,
+        reference,
+    )
     collection_run = run_deployment(
         name="coletar-dados-climaticos/coleta-climatica-diaria",
         parameters={"referencia": reference},
