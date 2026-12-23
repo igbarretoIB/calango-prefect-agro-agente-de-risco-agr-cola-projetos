@@ -13,18 +13,75 @@ anterior, mantendo o painel e suas referências separados das decisões de apól
 
 ## Início rápido
 
-No PowerShell, na raiz do projeto:
+No PowerShell, na raiz do projeto, para preparar a base local:
 
 ```powershell
 uv sync
 uv run task dataset
-docker compose -f docker-compose.risco.yml up -d --build --wait
 ```
 
-Abra [o painel local](http://127.0.0.1:8051). A importação reconstrói as
-tabelas analíticas a partir do CSV climático e das planilhas de 2023 a 2025,
-preservando a tabela de cadastro. Consulte o guia antes de reimportar dados.
-Não exponha o painel à internet: ele não possui autenticação.
+### Aplicação sem workers do Prefect
+
+Para subir somente a API e o painel Dash:
+
+```powershell
+$env:COMPOSE_BAKE=0
+docker compose -f docker-compose.risco.yml build api
+docker compose -f docker-compose.risco.yml build dashboard
+docker compose -f docker-compose.risco.yml up -d --wait
+```
+
+Abra [o painel local](http://127.0.0.1:8051). Esse modo não inicia Prefect
+Server, PostgreSQL, work pool, workers nem deployments. A geração de cadastro
+e relatório pode exigir o Prefect configurado.
+
+Se o Docker Desktop informar `x-docker-expose-session-sharedkey`, não use
+`up --build` nesta versão do Docker Compose: construa os serviços
+separadamente com `COMPOSE_BAKE=0` e depois execute `up` sem `--build`.
+
+### Aplicação completa com Prefect e workers
+
+1. Configure o arquivo usado pelo servidor Prefect:
+
+```powershell
+Copy-Item prefect\prefect-scheduler\.env.example prefect\prefect-scheduler\.env
+```
+
+2. Suba Prefect Server, PostgreSQL e o work pool:
+
+```powershell
+docker compose -f prefect\prefect-scheduler\docker-compose.scheduler.yml up -d --build --wait
+```
+
+3. Suba API, painel, workers e documentação:
+
+```powershell
+$env:COMPOSE_BAKE=0
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml build openmeteo-api
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml build prefect-worker
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml build dashboard
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml build docs
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml up -d --wait --scale prefect-worker=3
+```
+
+No `--scale`, use sempre `nome-do-servico=numero`; por exemplo,
+`--scale prefect-worker=3`. Não use `--scale prefect-worker` como valor isolado.
+
+4. Registre a coleta diária e o processamento de apólices:
+
+```powershell
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml run --rm prefect-worker python deploy.py
+```
+
+Endereços da aplicação completa:
+
+- Painel: <http://127.0.0.1:8052>
+- API: <http://127.0.0.1:8000>
+- Documentação: <http://127.0.0.1:8001>
+- Prefect: <http://127.0.0.1:4200>
+
+Não execute simultaneamente os dois modos de painel se a configuração compartilhar
+a mesma base, pois o modo isolado usa a porta `8051` e o modo completo usa `8052`.
 
 Para usar o agente, configure `GROQ_API_KEY` ou `GROQ_API` no `.env` local;
 `GROQ_MODEL` é opcional. Nunca publique a chave. Ao gerar um relatório, o
