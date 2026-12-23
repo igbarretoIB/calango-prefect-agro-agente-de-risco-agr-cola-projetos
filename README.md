@@ -89,6 +89,13 @@ Prefect também deve estar acessível. Para criar e configurar suas próprias
 chaves Groq, LangSmith e OpenWeatherMap, consulte
 [Chaves de API](docs/docs/chaves_api.md).
 
+O Compose completo lê o `.env` da raiz para o serviço `dashboard`. Depois de
+alterar a chave, recrie o dashboard:
+
+```powershell
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml up -d --force-recreate dashboard
+```
+
 ## Documentação e testes
 
 - [Documentação MkDocs: início](docs/docs/index.md)

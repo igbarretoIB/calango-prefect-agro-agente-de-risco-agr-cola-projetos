@@ -16,7 +16,8 @@ componentes do Prefect, consulte o [guia ilustrado do Prefect](guia_prefect.md).
 - Para o pipeline climático, uma chave ativa do OpenWeatherMap guardada no
   Secret Block do Prefect, nunca em arquivo ou comando do repositório.
   Essa chave não é necessária para consultar o clima no painel.
-- Portas locais 4200, 8000, 8001 e 8051 disponíveis, conforme os serviços usados.
+- Portas locais 4200, 8000, 8001 e 8051 ou 8052 disponíveis, conforme o modo
+  isolado (`8051`) ou completo (`8052`) escolhido.
 
 Para criar e configurar suas próprias credenciais em um novo ambiente, veja
 [Chaves de API](chaves_api.md): Groq para chat climático e relatório,
@@ -173,7 +174,10 @@ Para executar em Docker, gere a base se necessário e inicie o Compose específi
 ```powershell
 uv sync
 uv run task dataset
-docker compose -f docker-compose.risco.yml up -d --build --wait
+$env:COMPOSE_BAKE=0
+docker compose -f docker-compose.risco.yml build api
+docker compose -f docker-compose.risco.yml build dashboard
+docker compose -f docker-compose.risco.yml up -d --wait
 ```
 
 Acesse [http://127.0.0.1:8051](http://127.0.0.1:8051). O painel tem uma API

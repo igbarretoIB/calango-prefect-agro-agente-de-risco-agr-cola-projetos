@@ -56,7 +56,7 @@ não equivale a `healthy`.
 **Entrada:**
 
 ```powershell
-$urls = @('http://127.0.0.1:8051/','http://127.0.0.1:8051/_dash-layout','http://127.0.0.1:4200/api/health','http://127.0.0.1:8000/health','http://127.0.0.1:8001/operacao_testes/')
+$urls = @('http://127.0.0.1:8052/','http://127.0.0.1:8052/_dash-layout','http://127.0.0.1:4200/api/health','http://127.0.0.1:8000/health','http://127.0.0.1:8001/operacao_testes/')
 foreach ($url in $urls) {
     try {
         $r = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 15
@@ -70,8 +70,8 @@ foreach ($url in $urls) {
 **Saída observada:**
 
 ```text
-http://127.0.0.1:8051/ HTTP 200
-http://127.0.0.1:8051/_dash-layout HTTP 200
+http://127.0.0.1:8052/ HTTP 200
+http://127.0.0.1:8052/_dash-layout HTTP 200
 http://127.0.0.1:4200/api/health HTTP 200
 http://127.0.0.1:8000/health HTTP 200
 http://127.0.0.1:8001/operacao_testes/ HTTP 200

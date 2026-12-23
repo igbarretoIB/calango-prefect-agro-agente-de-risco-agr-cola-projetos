@@ -245,6 +245,9 @@ services:
       context: ../..
       dockerfile: dashboard/Dockerfile
       target: dashboard
+    env_file:
+      - path: ../../.env
+        required: false
     depends_on:
       openmeteo-api:
         condition: service_healthy
@@ -254,8 +257,6 @@ services:
       CALANGO_DB: "/app/data/calango.sqlite3"
       OPENMETEO_API_URL: "http://openmeteo-api:8000"
       PREFECT_API_URL: ${PREFECT_API_URL:-http://host.docker.internal:4200/api}
-      GROQ_API_KEY: ${GROQ_API_KEY:-}
-      GROQ_MODEL: ${GROQ_MODEL:-}
     ports:
       - "127.0.0.1:8052:8050"
     extra_hosts:
@@ -295,19 +296,23 @@ volumes:
 2. `openmeteo-api` e `prefect-worker` referem-se à mesma tag de imagem;
    o primeiro substitui o comando padrão pelo Uvicorn. O worker mantém o
    comando de pool definido na imagem.
-3. O worker lê o SQLite da pasta `data` montada em somente leitura. O arquivo
+3. O worker precisa de leitura e escrita no SQLite compartilhado da pasta
+   `data`; por isso o Compose monta o diretório sem `:ro`. O arquivo
    `carteira.csv` não é incluído na imagem. O build da versão anterior falhava
    por tentar copiar um arquivo excluído; veja a
    [evidência histórica](dockerfiles_comentados.md#falha-anterior-do-build-carteira-excluida).
 4. Como o scheduler está em outro projeto Compose, o worker acessa o Prefect
    através da porta publicada no host via `host.docker.internal`. A API do
    mesmo projeto é acessada por `openmeteo-api` na rede interna.
-5. Todas as réplicas compartilham `climate_data`. O volume persiste quando
+5. O dashboard lê `/app/.env` por meio de `env_file: ../../.env`, relativo ao
+   diretório do arquivo Compose. Isso fornece Groq e LangSmith sem fixar
+   credenciais na imagem. Após alterar o arquivo, recrie o dashboard.
+6. Todas as réplicas compartilham `climate_data`. O volume persiste quando
    containers são recriados, mas `down -v` o apaga.
-6. `docs` não tem healthcheck definido: `running` significa que o processo
+7. `docs` não tem healthcheck definido: `running` significa que o processo
    está ativo, não que todas as páginas carregaram. Sua porta fica em
    `127.0.0.1:8001`.
-7. `dashboard` usa a etapa `dashboard` do Dockerfile multistage. O container
+8. `dashboard` usa a etapa `dashboard` do Dockerfile multistage. O container
    aguarda `openmeteo-api`, monta `../../data` em `/app/data`, monta
    `../../carteira.csv` em `/app/carteira.csv` e publica a porta `8050`
    somente no loopback do host. A aplicação recebe `DASH_HOST=0.0.0.0` para

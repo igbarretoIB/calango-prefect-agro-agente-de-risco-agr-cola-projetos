@@ -54,6 +54,9 @@ services:
       context: ../..
       dockerfile: dashboard/Dockerfile
       target: dashboard
+    env_file:
+      - path: ../../.env
+        required: false
     depends_on:
       openmeteo-api:
         condition: service_healthy
@@ -63,15 +66,6 @@ services:
       CALANGO_DB: "/app/data/calango.sqlite3"
       OPENMETEO_API_URL: "http://openmeteo-api:8000"
       PREFECT_API_URL: ${PREFECT_API_URL:-http://host.docker.internal:4200/api}
-      GROQ_API_KEY: ${GROQ_API_KEY:-}
-      GROQ_API: ${GROQ_API:-}
-      GROQ_MODEL: ${GROQ_MODEL:-}
-      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
-      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
-      LANGSMITH_API: ${LANGSMITH_API:-}
-      LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-https://api.smith.langchain.com}
-      LANGSMITH_AGENT_ID: ${LANGSMITH_AGENT_ID:-calango-agro}
-      LANGSMITH_AGENT_ENVIRONMENT: ${LANGSMITH_AGENT_ENVIRONMENT:-local}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

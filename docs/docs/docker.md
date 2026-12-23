@@ -116,7 +116,10 @@ Na raiz do projeto, depois de gerar `data\calango.sqlite3` com
 `uv run task dataset`, execute:
 
 ```powershell
-docker compose -f docker-compose.risco.yml up -d --build --wait
+$env:COMPOSE_BAKE=0
+docker compose -f docker-compose.risco.yml build api
+docker compose -f docker-compose.risco.yml build dashboard
+docker compose -f docker-compose.risco.yml up -d --wait
 docker compose -f docker-compose.risco.yml ps
 ```
 
@@ -133,9 +136,10 @@ Se o Docker Desktop no Windows falhar no build com erro de
 `x-docker-expose-session-sharedkey`, tente, no mesmo terminal:
 
 ```powershell
-$env:DOCKER_BUILDKIT = '0'
-$env:COMPOSE_BAKE = 'false'
-docker compose -f docker-compose.risco.yml up -d --build --wait
+$env:COMPOSE_BAKE = '0'
+docker compose -f docker-compose.risco.yml build api
+docker compose -f docker-compose.risco.yml build dashboard
+docker compose -f docker-compose.risco.yml up -d --wait
 ```
 
 Esse modo de build alternativo é uma solução de compatibilidade observada no
@@ -221,7 +225,12 @@ autorizado, após preparar e validar a base de seguros compartilhada.
 
 ```powershell
 docker compose -f prefect\prefect-scheduler\docker-compose.scheduler.yml up -d
-docker compose -f prefect\prefect-workers\docker-compose.worker.yml up -d --build --scale prefect-worker=3
+$env:COMPOSE_BAKE=0
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml build openmeteo-api
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml build prefect-worker
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml build dashboard
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml build docs
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml up -d --wait --scale prefect-worker=3
 ```
 
 `up` cria e inicia os serviços; `-d` mantém os containers em segundo plano.
@@ -238,7 +247,8 @@ serviço `dashboard` estiver saudável.
 Após a API deste Compose estar disponível:
 
 ```powershell
-docker compose -f prefect\prefect-workers\docker-compose.worker.yml up -d --build dashboard
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml build dashboard
+docker compose -f prefect\prefect-workers\docker-compose.worker.yml up -d --force-recreate dashboard
 docker compose -f prefect\prefect-workers\docker-compose.worker.yml ps dashboard
 ```
 
